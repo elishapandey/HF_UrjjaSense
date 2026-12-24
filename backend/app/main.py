@@ -1,0 +1,30 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from .api import telemetry
+from .database import Base, engine
+from . import models  # noqa: F401 — ensure all 8 tables are registered
+
+# Safe no-op on Supabase (already exists); auto-creates tables on local SQLite
+Base.metadata.create_all(bind=engine)
+
+app = FastAPI(title="UrjaSense API", version="1.0.0")
+
+# Allow React frontend (Vite dev server) to call this backend
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # Tighten to frontend URL in production
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(telemetry.router, prefix="/api", tags=["Telemetry"])
+
+
+@app.get("/")
+def read_root():
+    return {
+        "status": "UrjaSense API is live",
+        "database": engine.dialect.name,
+    }
