@@ -1,0 +1,24 @@
+{
+    "model_name": "RandomForestRegressor",
+    "source": "SIMULATED",
+    "mae": 2.03,
+    "rmse": 2.68,
+    "mape": 10.18,
+    "comparison": [
+        {
+            "model": "Baseline",
+            "mae": 3.76,
+            "mape": 17.98
+        },
+        {
+            "model": "Linear Regression",
+            "mae": 3.3,
+            "mape": 16.48
+        },
+        {
+            "model": "Random Forest",
+            "mae": 2.03,
+            "mape": 10.18
+        }
+    ]
+}
