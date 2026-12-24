@@ -124,31 +124,29 @@ The system monitors and controls eight campus zones. Critical zones are prioriti
 ## 9. Project File Structure
 
 The following are the main files and modules planned for the system:
+The project is organized into modular directories to ensure clean separation of concerns:
 
 ```text
 urjjasense-hackathon/
 ├── backend/
-│   ├── main.py
-│   ├── ml_bridge.py
-│   ├── forecast_service.py
-│   ├── anomaly.py
-│   ├── simulator.py
-│   └── urjjasense.db
+│   ├── app/
+│   │   ├── __init__.py
+│   │   ├── main.py             # Application entry point
+│   │   ├── database.py         # DB connection & session management
+│   │   ├── models.py           # SQLAlchemy table definitions
+│   │   ├── schemas.py          # Pydantic data validation schemas
+│   │   ├── crud.py             # Database CRUD operations
+│   │   ├── api/                # API route handlers
+│   │   │   ├── telemetry.py
+│   │   │   └── zones.py
+│   │   └── services/           # Business & ML logic
+│   │       ├── energy_logic.py # Load shedding & PIR rules
+│   │       ├── ml_bridge.py    # Integration with ML models
+│   │       └── forecast.py     # Forecasting logic wrapper
+│   ├── urjjasense.db           # SQLite database
+│   └── requirements.txt
 ├── frontend/
-│   └── src/
-│       └── components/
-│           ├── KpiHeader.jsx
-│           ├── ZoneGrid.jsx
-│           ├── DemandChart.jsx
-│           ├── AlertsPanel.jsx
-│           └── AuditLogTable.jsx
 ├── ml/
-│   ├── generate_data.py
-│   ├── train_models.py
-│   └── best_model.pkl
 └── hardware/
-    ├── hardware_test.ino
-    └── urjjasense_esp32.ino
-```
 
 *This is a planned structure; update the paths and filenames to match the final repository implementation.*
