@@ -24,7 +24,8 @@ export default function AlertsPanel({ alerts, onTriggerAnomaly }) {
         ) : (
           <div className="space-y-2.5 max-h-56 overflow-y-auto pr-1">
             {alerts.map((alert) => {
-              const isHigh = alert.severity === 'HIGH' || alert.type === 'NIGHT_ANOMALY';
+              const typeLabel = alert.alert_type || alert.type || 'ALERT';
+              const isHigh = alert.severity === 'HIGH' || typeLabel === 'NIGHT_ANOMALY';
               return (
                 <div
                   key={alert.id}
@@ -33,7 +34,7 @@ export default function AlertsPanel({ alerts, onTriggerAnomaly }) {
                   }`}
                 >
                   <div className={`flex justify-between items-center text-[11px] font-bold ${isHigh ? 'text-red-500' : 'text-amber-500'}`}>
-                    <span>{alert.type}</span>
+                    <span>{typeLabel}</span>
                     <span>{new Date(alert.timestamp).toLocaleTimeString()}</span>
                   </div>
                   <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>

@@ -1,17 +1,20 @@
 export default function KpiHeader({ data }) {
-  const pct = Math.min(100, Math.round((data.scaled_power_kw / data.demand_limit_kw) * 100));
+  const limitKw = data.limit_kw || 41.0;
+  const totalKw = data.total_demand_kw ?? 0;
+  const pct = Math.min(100, Math.round((totalKw / limitKw) * 100));
 
   const statusConfig = {
     NORMAL: { label: `NORMAL ${pct}%`, cls: 'bg-emerald-500/15 text-emerald-500', bar: '#10B981' },
     WARNING: { label: `WARNING ${pct}%`, cls: 'bg-amber-500/15 text-amber-500', bar: '#F59E0B' },
-    SHED_WARNING: { label: `SHEDDING ${pct}%`, cls: 'bg-red-500/15 text-red-500', bar: '#EF4444' },
+    SHED: { label: `SHED ${pct}%`, cls: 'bg-red-500/15 text-red-500', bar: '#EF4444' },
     OVERLOAD: { label: `OVERLOAD ${pct}%`, cls: 'bg-red-600 text-white', bar: '#EF4444' },
   }[data.status_level] || { label: `${pct}%`, cls: 'bg-slate-500/15 text-slate-400', bar: '#8B5CF6' };
 
-  const peakPoint = (data.forecast_24h || []).reduce(
-    (max, pt) => (pt.forecast_kw > (max?.forecast_kw || 0) ? pt : max),
+  const peakPoint = (data.forecast || []).reduce(
+    (max, pt) => (pt.predicted_kw > (max?.predicted_kw || 0) ? pt : max),
     null
   );
+  const kwh = ((data.cumulative_wh || 0) / 1000).toFixed(3);
 
   return (
     <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -21,16 +24,16 @@ export default function KpiHeader({ data }) {
       >
         <div className="flex items-center justify-between">
           <span className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-            Campus Scaled Demand
+            Total Campus Demand
           </span>
           <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${statusConfig.cls}`}>
             {statusConfig.label}
           </span>
         </div>
         <div className="mt-2 flex items-baseline gap-2">
-          <span className="text-2xl font-bold">{data.scaled_power_kw.toFixed(1)} kW</span>
+          <span className="text-2xl font-bold">{totalKw.toFixed(1)} kW</span>
           <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            / {data.demand_limit_kw} kW cap
+            / {limitKw} kW cap
           </span>
         </div>
         <div className="mt-2 w-full h-2 rounded-full bg-violet-500/15 overflow-hidden">
@@ -50,17 +53,17 @@ export default function KpiHeader({ data }) {
       >
         <div className="flex items-center justify-between">
           <span className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-            Raw DC Hardware Bus
+            Raw 5V/12V DC Bus
           </span>
           <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-500/15 text-emerald-500">
-            {data.data_source} SENSOR
+            {data.source}
           </span>
         </div>
         <div className="mt-2 text-2xl font-bold">
-          {data.raw_dc?.voltage_v?.toFixed(1) ?? '0.0'}V · {data.raw_dc?.current_a?.toFixed(2) ?? '0.00'}A
+          {data.raw_dc?.voltage?.toFixed(1) ?? '--'}V · {data.raw_dc?.current?.toFixed(2) ?? '--'}A
         </div>
         <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>
-          Measured DC: <strong style={{ color: 'var(--text-primary)' }}>{data.raw_dc?.power_w?.toFixed(2) ?? '0.00'} W</strong> (5V/12V Safe Demo)
+          Measured DC: <strong style={{ color: 'var(--text-primary)' }}>{data.raw_dc?.power?.toFixed(2) ?? '--'} W</strong> (Demo Rail)
         </p>
       </div>
 
@@ -70,17 +73,17 @@ export default function KpiHeader({ data }) {
       >
         <div className="flex items-center justify-between">
           <span className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-            Est. Cost (Rs {data.tariff_npr_per_kwh}/kWh)
+            Est. Cost (NPR {data.tariff_npr_per_kwh}/kWh)
           </span>
           <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-sky-500/15 text-sky-500">
-            NPR TARIFF
+            ENERGY
           </span>
         </div>
         <div className="mt-2 text-2xl font-bold">
-          Rs {Number(data.estimated_cost_npr).toLocaleString()}
+          Rs {Number(data.estimated_cost_npr ?? 0).toFixed(2)}
         </div>
         <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>
-          Cumulative Energy: <strong style={{ color: 'var(--text-primary)' }}>{data.energy_kwh} kWh</strong>
+          {Number(data.cumulative_wh ?? 0).toFixed(1)} Wh (<strong style={{ color: 'var(--text-primary)' }}>{kwh} kWh</strong>)
         </p>
       </div>
 
@@ -96,17 +99,17 @@ export default function KpiHeader({ data }) {
             className="px-2 py-0.5 rounded text-[11px] font-semibold"
             style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-soft-text)' }}
           >
-            {data.ml_info?.model_name || 'ML Model'}
+            {data.model_metrics?.model_name || 'Pending'}
           </span>
         </div>
         <div className="mt-2 text-2xl font-bold">
-          {peakPoint ? `${peakPoint.forecast_kw} kW` : '--'}{' '}
+          {peakPoint ? `${peakPoint.predicted_kw} kW` : 'Pending'}{' '}
           <span className="text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
-            {peakPoint ? `@ ${peakPoint.hour}` : ''}
+            {peakPoint ? `@ ${new Date(peakPoint.forecast_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
           </span>
         </div>
         <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>
-          Test MAE: {data.ml_info?.metrics?.mae_kw ?? '--'} kW • RMSE: {data.ml_info?.metrics?.rmse_kw ?? '--'} kW
+          MAE: {data.model_metrics?.mae ?? '--'} kW • RMSE: {data.model_metrics?.rmse ?? '--'} kW
         </p>
       </div>
     </section>

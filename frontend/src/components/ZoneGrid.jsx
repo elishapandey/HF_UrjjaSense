@@ -7,18 +7,21 @@ export default function ZoneGrid({ zones, onToggleZone }) {
         <div>
           <h2 className="text-sm font-bold">ZoneGrid — Confirmed ESP32 Relay States</h2>
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            UI displays physical ESP32 confirmation — toggles await hardware acknowledgement
+            Pending appears until ESP32 confirms physical relay state (is_on)
           </p>
         </div>
         <span className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-          {zones.filter((z) => z.confirmed_on).length} / {zones.length} Zones ON
+          {zones.filter((z) => z.is_on).length} / {zones.length} Zones ON
         </span>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {zones.map((zone) => {
           const isCritical = zone.priority === 'CRITICAL';
-          const isPending = zone.requested_on !== zone.confirmed_on;
+          const isPending =
+            zone.requested_on !== null &&
+            zone.requested_on !== undefined &&
+            zone.requested_on !== zone.is_on;
           const hasPir = zone.pir_active !== null && zone.pir_active !== undefined;
 
           return (
@@ -56,9 +59,9 @@ export default function ZoneGrid({ zones, onToggleZone }) {
                   {isPending ? (
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-500">
                       <Loader2 className="w-3 h-3 animate-spin" />
-                      Switching...
+                      Pending...
                     </span>
-                  ) : zone.confirmed_on ? (
+                  ) : zone.is_on ? (
                     <span className="text-xs font-semibold text-emerald-500">● ON</span>
                   ) : (
                     <span className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
@@ -71,7 +74,7 @@ export default function ZoneGrid({ zones, onToggleZone }) {
                   {zone.id}. {zone.name}
                 </h3>
                 <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  GPIO {zone.gpio} • Rated: <strong>{zone.rated_kw} kW</strong>
+                  GPIO {zone.relay_pin} • Rated: <strong>{zone.rated_kw} kW</strong>
                 </p>
               </div>
 
@@ -103,17 +106,17 @@ export default function ZoneGrid({ zones, onToggleZone }) {
                 ) : (
                   <button
                     disabled={isPending}
-                    onClick={() => onToggleZone(zone.id, !zone.confirmed_on)}
+                    onClick={() => onToggleZone(zone.id, !zone.is_on)}
                     className="px-3 py-1 rounded-lg text-xs font-semibold transition cursor-pointer disabled:opacity-60 disabled:cursor-wait"
                     style={
                       isPending
                         ? { backgroundColor: 'rgba(245, 158, 11, 0.18)', color: '#F59E0B' }
-                        : zone.confirmed_on
+                        : zone.is_on
                         ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-soft-text)' }
                         : { backgroundColor: 'var(--accent)', color: '#FFFFFF' }
                     }
                   >
-                    {isPending ? 'Pending...' : zone.confirmed_on ? 'Turn OFF' : 'Turn ON'}
+                    {isPending ? 'Pending...' : zone.is_on ? 'Turn OFF' : 'Turn ON'}
                   </button>
                 )}
               </div>

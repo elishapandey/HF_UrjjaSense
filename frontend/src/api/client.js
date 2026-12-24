@@ -6,16 +6,17 @@ import {
   mockToggleZone,
   mockTriggerNightAnomaly,
   mockUpdateSettings,
-  MOCK_FORECAST_24H,
-  MOCK_ML_INFO,
+  MOCK_FORECAST,
+  MOCK_MODEL_METRICS,
 } from './mockData';
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
 
 const http = axios.create({ baseURL: BASE_URL, timeout: 4000 });
 
 export const api = {
+  isMock: USE_MOCK,
   async getDashboard() {
     if (USE_MOCK) return getMockDashboard();
     const { data } = await http.get('/api/dashboard');
@@ -32,7 +33,7 @@ export const api = {
     return data;
   },
   async addZone(payload) {
-    if (USE_MOCK) return mockAddZone(payload);
+    if (USE_MOCK) return mockAddZone({ ...payload, relay_pin: payload.relay_pin ?? payload.gpio });
     const { data } = await http.post('/api/zones', payload);
     return data;
   },
@@ -50,7 +51,7 @@ export const api = {
     return data;
   },
   async getForecast() {
-    if (USE_MOCK) return { forecast_24h: MOCK_FORECAST_24H, ml_info: MOCK_ML_INFO };
+    if (USE_MOCK) return { forecast: MOCK_FORECAST, ...MOCK_MODEL_METRICS };
     const { data } = await http.get('/api/forecast');
     return data;
   },
@@ -59,4 +60,7 @@ export const api = {
     const { data } = await http.post('/api/anomaly/test');
     return data;
   },
-};''
+  getAuditExportUrl() {
+    return `${BASE_URL}/api/audit-logs/export`;
+  },
+};
