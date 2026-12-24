@@ -44,7 +44,6 @@ export default function DashboardPage() {
     }
   };
 
-  // Strictly runs ONCE on mount: polls every 1.5s
   useEffect(() => {
     fetchDashboard();
     const pollTimer = setInterval(fetchDashboard, 1500);
@@ -75,7 +74,7 @@ export default function DashboardPage() {
   const handleSaveSettings = async (e) => {
     e.preventDefault();
     await api.updateSettings({
-      demand_limit_kw: parseFloat(capInput),
+      limit_kw: parseFloat(capInput),
       tariff_npr_per_kwh: parseFloat(tariffInput),
     });
     setShowSettings(false);
@@ -91,16 +90,16 @@ export default function DashboardPage() {
         setActiveTab={setActiveTab}
         isOnline={isOnline}
         isStale={isStale}
-        lastUpdated={data?.timestamp}
-        dataSource={data?.data_source}
-        scaleSource={data?.scale_source}
+        lastUpdated={data?.last_updated}
+        dataSource={data?.source}
+        scaleSource={data?.source}
         mode={data?.mode || 'AUTO'}
         onToggleMode={handleToggleMode}
         onOpenAddZone={() => setShowAddZone(true)}
         onOpenCsvImport={() => setShowCsvImport(true)}
         onOpenSettings={() => {
           if (data) {
-            setCapInput(String(data.demand_limit_kw));
+            setCapInput(String(data.limit_kw));
             setTariffInput(String(data.tariff_npr_per_kwh));
           }
           setShowSettings(true);
@@ -166,7 +165,7 @@ export default function DashboardPage() {
         isOpen={showAddZone}
         onClose={() => setShowAddZone(false)}
         onAddZone={async (payload) => {
-          await api.addZone(payload);
+          await api.addZone({ ...payload, relay_pin: payload.gpio });
           await fetchDashboard();
         }}
       />
@@ -193,13 +192,13 @@ export default function DashboardPage() {
             Connecting to UrjaSense telemetry...
           </div>
         ) : activeTab === 'ml' ? (
-          <MlAnalyticsTab mlInfo={data.ml_info} />
+          <MlAnalyticsTab mlInfo={data.model_metrics} />
         ) : (
           <>
             <KpiHeader data={data} />
             <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <DemandChart
-                forecast24h={data.forecast_24h}
+                forecast={data.forecast}
                 shedThresholdKw={data.shed_threshold_kw}
                 restoreThresholdKw={data.restore_threshold_kw}
                 theme={theme}

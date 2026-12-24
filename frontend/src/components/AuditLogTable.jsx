@@ -1,10 +1,15 @@
 import { Download } from 'lucide-react';
+import { api } from '../api/client';
 
 export default function AuditLogTable({ logs }) {
   const handleExportCsv = () => {
-    const header = 'Time,Zone,Action,Actor,Reason\n';
+    if (!api.isMock) {
+      window.open(api.getAuditExportUrl(), '_blank');
+      return;
+    }
+    const header = 'Time,Zone,Action,Actor,Previous,New,Reason\n';
     const rows = logs
-      .map((l) => `"${l.timestamp}","${l.zone_name}","${l.action}","${l.actor}","${l.reason}"`)
+      .map((l) => `"${l.timestamp}","${l.zone_name}","${l.action}","${l.actor}","${l.previous_state || ''}","${l.new_state || ''}","${l.reason}"`)
       .join('\n');
     const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -43,7 +48,8 @@ export default function AuditLogTable({ logs }) {
               <tr>
                 <th className="py-2 pr-4">Time</th>
                 <th className="py-2 pr-4">Zone</th>
-                <th className="py-2 pr-4">Confirmed Action</th>
+                <th className="py-2 pr-4">Action</th>
+                <th className="py-2 pr-4">State</th>
                 <th className="py-2 pr-4">Actor</th>
                 <th className="py-2">Reason</th>
               </tr>
@@ -57,10 +63,15 @@ export default function AuditLogTable({ logs }) {
                   <td className="py-2.5 pr-4 font-medium">{log.zone_name}</td>
                   <td
                     className={`py-2.5 pr-4 font-semibold ${
-                      log.action.startsWith('ON') ? 'text-emerald-500' : 'text-red-500'
+                      log.new_state === 'ON' || log.action?.includes('ON') || log.action?.includes('RESTORE')
+                        ? 'text-emerald-500'
+                        : 'text-red-500'
                     }`}
                   >
                     {log.action}
+                  </td>
+                  <td className="py-2.5 pr-4 font-mono text-[11px]">
+                    {log.previous_state && log.new_state ? `${log.previous_state} → ${log.new_state}` : '--'}
                   </td>
                   <td className="py-2.5 pr-4 font-mono text-[11px]">{log.actor}</td>
                   <td className="py-2.5" style={{ color: 'var(--text-muted)' }}>
