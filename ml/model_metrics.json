@@ -1,0 +1,92 @@
+{
+    "model_name": "HistGradientBoosting (24h Smooth)",
+    "source": "SIMULATED",
+    "mae": 2.89,
+    "rmse": 3.68,
+    "mape": 9.14,
+    "model_params": {
+        "n_estimators": 250,
+        "max_depth": 4,
+        "split": "Active Semester Validation",
+        "features": [
+            "hour_sin_1",
+            "hour_cos_1",
+            "hour_sin_2",
+            "hour_cos_2",
+            "hour_sin_3",
+            "hour_cos_3",
+            "dow_sin",
+            "dow_cos",
+            "is_weekend",
+            "smooth_lag_24h",
+            "same_hour_avg_7d",
+            "same_hour_avg_14d",
+            "prev_24h_mean",
+            "prev_24h_max",
+            "prev_24h_min"
+        ]
+    },
+    "dataset_stats": {
+        "total_rows": 8760,
+        "start_time": "2017-01-01 00:00",
+        "end_time": "2017-12-31 23:00",
+        "min_kw": 13.69,
+        "mean_kw": 29.68,
+        "max_kw": 43.07,
+        "source": "SIMULATED",
+        "train_rows": 7296,
+        "test_rows": 744
+    },
+    "feature_importances": [
+        {
+            "feature": "smooth_lag_24h",
+            "importance_pct": 42.69
+        },
+        {
+            "feature": "dow_sin",
+            "importance_pct": 21.93
+        },
+        {
+            "feature": "same_hour_avg_7d",
+            "importance_pct": 12.77
+        },
+        {
+            "feature": "hour_cos_1",
+            "importance_pct": 9.42
+        },
+        {
+            "feature": "dow_cos",
+            "importance_pct": 8.07
+        },
+        {
+            "feature": "is_weekend",
+            "importance_pct": 2.28
+        }
+    ],
+    "comparison": [
+        {
+            "model": "Naive Baseline",
+            "mae": 3.24,
+            "rmse": 4.51,
+            "mape": 10.33
+        },
+        {
+            "model": "Ridge Regression",
+            "mae": 2.79,
+            "rmse": 3.52,
+            "mape": 8.83
+        },
+        {
+            "model": "Random Forest",
+            "mae": 2.72,
+            "rmse": 3.48,
+            "mape": 8.67
+        },
+        {
+            "model": "HistGradientBoosting",
+            "mae": 2.89,
+            "rmse": 3.68,
+            "mape": 9.14
+        }
+    ]
+}
