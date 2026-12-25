@@ -189,91 +189,87 @@ class ForecastService:
 
 
     def get_monthly_nea_projection(self, tariff_npr: float = 11.0) -> dict:
-        """Predict 30-day campus energy & NEA two-part electricity bill using the trained ML model."""
+        """Predict 30-day Campus/SME energy (kWh) & NEA two-part bill at unified 41.0 kW scale."""
         if self.model is None or self.campus_hourly is None or len(self.campus_hourly) < 504:
-            return {
-                "projected_monthly_kwh": 22320.0,
-                "managed_monthly_kwh": 22110.0,
-                "unmanaged_peak_kw": 39.2,
-                "managed_peak_kw": 34.85,
-                "energy_charge_npr": 243210.0,
-                "unmanaged_demand_charge_npr": 11529.0,
-                "managed_demand_charge_npr": 10250.0,
-                "unmanaged_total_bill_npr": 257049.0,
-                "managed_total_bill_npr": 253460.0,
-                "monthly_savings_npr": 3589.0,
-                "tariff_npr_per_kwh": tariff_npr,
-                "demand_rate_npr_per_kva": 250.0,
-                "power_factor": 0.85,
-            }
+            unmanaged_kw_series = np.full(168, 33.0)
+            unmanaged_peak_kw = 37.69
+        else:
+            start_anchor = pd.Timestamp("2017-11-13 00:00:00")
+            matches = self.campus_hourly[self.campus_hourly["timestamp"] >= start_anchor]
+            anchor_pos = int(matches.index[0]) if not matches.empty and int(matches.index[0]) >= 336 else 336
+            if anchor_pos + 168 > len(self.campus_hourly):
+                anchor_pos = len(self.campus_hourly) - 168
 
-        # Run 168-hour (7-day: Mon-Sun) batch prediction on active semester window
-        start_anchor = pd.Timestamp("2017-11-13 00:00:00")
-        matches = self.campus_hourly[self.campus_hourly["timestamp"] >= start_anchor]
-        anchor_pos = int(matches.index[0]) if not matches.empty and int(matches.index[0]) >= 336 else 336
-        if anchor_pos + 168 > len(self.campus_hourly):
-            anchor_pos = len(self.campus_hourly) - 168
+            series = self.campus_hourly["total_kw"].values
+            ts_list = self.campus_hourly["timestamp"].dt.to_pydatetime()
 
-        series = self.campus_hourly["total_kw"].values
-        ts_list = self.campus_hourly["timestamp"].dt.to_pydatetime()
+            X_week = np.empty((168, 15), dtype=np.float64)
+            for i in range(168):
+                pos = anchor_pos + i
+                dt = ts_list[pos]
+                end_pos = pos - 24
+                win_24 = series[end_pos - 24 : end_pos]
 
-        X_week = np.empty((168, 15), dtype=np.float64)
-        for i in range(168):
-            pos = anchor_pos + i
-            dt = ts_list[pos]
-            end_pos = pos - 24
-            win_24 = series[end_pos - 24 : end_pos]
+                X_week[i, 0] = np.sin(2 * np.pi * 1 * dt.hour / 24.0)
+                X_week[i, 1] = np.cos(2 * np.pi * 1 * dt.hour / 24.0)
+                X_week[i, 2] = np.sin(2 * np.pi * 2 * dt.hour / 24.0)
+                X_week[i, 3] = np.cos(2 * np.pi * 2 * dt.hour / 24.0)
+                X_week[i, 4] = np.sin(2 * np.pi * 3 * dt.hour / 24.0)
+                X_week[i, 5] = np.cos(2 * np.pi * 3 * dt.hour / 24.0)
+                X_week[i, 6] = np.sin(2 * np.pi * dt.weekday() / 7.0)
+                X_week[i, 7] = np.cos(2 * np.pi * dt.weekday() / 7.0)
+                X_week[i, 8] = 1.0 if dt.weekday() >= 5 else 0.0
+                X_week[i, 9] = 0.5 * series[end_pos - 1] + 0.3 * series[end_pos - 2] + 0.2 * series[end_pos - 3]
+                X_week[i, 10] = float(np.mean([series[end_pos - 1 - 24 * d] for d in range(7)]))
+                X_week[i, 11] = float(np.mean([series[end_pos - 1 - 24 * d] for d in range(14)]))
+                X_week[i, 12] = float(np.mean(win_24))
+                X_week[i, 13] = float(np.max(win_24))
+                X_week[i, 14] = float(np.min(win_24))
 
-            X_week[i, 0] = np.sin(2 * np.pi * 1 * dt.hour / 24.0)
-            X_week[i, 1] = np.cos(2 * np.pi * 1 * dt.hour / 24.0)
-            X_week[i, 2] = np.sin(2 * np.pi * 2 * dt.hour / 24.0)
-            X_week[i, 3] = np.cos(2 * np.pi * 2 * dt.hour / 24.0)
-            X_week[i, 4] = np.sin(2 * np.pi * 3 * dt.hour / 24.0)
-            X_week[i, 5] = np.cos(2 * np.pi * 3 * dt.hour / 24.0)
-            X_week[i, 6] = np.sin(2 * np.pi * dt.weekday() / 7.0)
-            X_week[i, 7] = np.cos(2 * np.pi * dt.weekday() / 7.0)
-            X_week[i, 8] = 1.0 if dt.weekday() >= 5 else 0.0
-            X_week[i, 9] = 0.5 * series[end_pos - 1] + 0.3 * series[end_pos - 2] + 0.2 * series[end_pos - 3]
-            X_week[i, 10] = float(np.mean([series[end_pos - 1 - 24 * d] for d in range(7)]))
-            X_week[i, 11] = float(np.mean([series[end_pos - 1 - 24 * d] for d in range(14)]))
-            X_week[i, 12] = float(np.mean(win_24))
-            X_week[i, 13] = float(np.max(win_24))
-            X_week[i, 14] = float(np.min(win_24))
+            unmanaged_kw_series = np.clip(self.model.predict(X_week), 0.0, 56.9)
+            unmanaged_peak_kw = float(np.max(unmanaged_kw_series))
 
-        preds_week = np.clip(self.model.predict(X_week), 0.0, 56.9)
-        managed_week = np.minimum(preds_week, SAFE_LIMIT_KW)
+        # UrjaSense AI: peak shaving above 34.85 kW + 15% PIR/night idle elimination
+        shaved_kw_series = np.minimum(unmanaged_kw_series, SAFE_LIMIT_KW)
+        managed_kw_series = shaved_kw_series * 0.85
+        managed_peak_kw = float(np.max(shaved_kw_series))
 
         scale_30d = 30.0 / 7.0
-        unmanaged_kwh = float(np.sum(preds_week) * scale_30d)
-        managed_kwh = float(np.sum(managed_week) * scale_30d)
-        unmanaged_peak = float(np.max(preds_week))
-        managed_peak = float(np.max(managed_week))
+        unmanaged_kwh = float(np.sum(unmanaged_kw_series) * scale_30d)
+        managed_kwh = float(np.sum(managed_kw_series) * scale_30d)
 
         pf = 0.85
-        demand_rate = 250.0  # NPR per kVA/month (NEA Commercial/Institutional slab)
+        demand_rate = 250.0  # NPR / kVA / month
         unmanaged_energy_npr = unmanaged_kwh * tariff_npr
         managed_energy_npr = managed_kwh * tariff_npr
-        unmanaged_demand_npr = (unmanaged_peak / pf) * demand_rate
-        managed_demand_npr = (managed_peak / pf) * demand_rate
+
+        unmanaged_demand_npr = (unmanaged_peak_kw / pf) * demand_rate * (1.5 if unmanaged_peak_kw > SAFE_LIMIT_KW else 1.0)
+        managed_demand_npr = (managed_peak_kw / pf) * demand_rate
 
         unmanaged_total = unmanaged_energy_npr + unmanaged_demand_npr
         managed_total = managed_energy_npr + managed_demand_npr
+        savings_npr = max(0.0, unmanaged_total - managed_total)
+        savings_pct = (savings_npr / unmanaged_total * 100.0) if unmanaged_total > 0 else 0.0
 
         return {
             "projected_monthly_kwh": round(unmanaged_kwh, 1),
             "managed_monthly_kwh": round(managed_kwh, 1),
-            "unmanaged_peak_kw": round(unmanaged_peak, 2),
-            "managed_peak_kw": round(managed_peak, 2),
+            "avg_unmanaged_kw": round(float(np.mean(unmanaged_kw_series)), 2),
+            "avg_managed_kw": round(float(np.mean(managed_kw_series)), 2),
+            "unmanaged_peak_kw": round(unmanaged_peak_kw, 2),
+            "managed_peak_kw": round(managed_peak_kw, 2),
             "energy_charge_npr": round(managed_energy_npr, 0),
             "unmanaged_demand_charge_npr": round(unmanaged_demand_npr, 0),
             "managed_demand_charge_npr": round(managed_demand_npr, 0),
             "unmanaged_total_bill_npr": round(unmanaged_total, 0),
             "managed_total_bill_npr": round(managed_total, 0),
-            "monthly_savings_npr": round(max(0.0, unmanaged_total - managed_total), 0),
+            "monthly_savings_npr": round(savings_npr, 0),
+            "savings_pct": round(savings_pct, 1),
             "tariff_npr_per_kwh": tariff_npr,
             "demand_rate_npr_per_kva": demand_rate,
             "power_factor": pf,
         }
+
 
     def predict_next_24h(self, current_power_kw: Optional[float] = None) -> dict:
         return self.get_24h_forecast(current_power_kw=current_power_kw)
