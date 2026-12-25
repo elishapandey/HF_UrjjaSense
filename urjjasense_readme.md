@@ -6,7 +6,7 @@ UrjjaSense is a campus energy-monitoring and load-management system designed to 
 
 | Parameter | Value | 
 | ----- | ----- | 
-| Total connected load | 56.9 kW | 
+| Total connected load | 38.2 kW | 
 | Maximum load limit | 41.0 kW | 
 | Load-shedding threshold | Above 34.85 kW (85%) | 
 | Load-restoration threshold | Below 28.70 kW (70%) | 
@@ -14,18 +14,18 @@ UrjjaSense is a campus energy-monitoring and load-management system designed to 
 
 ## 2. Campus Zones
 
-The system monitors and controls eight campus zones. Critical zones are prioritized, while flexible zones can be managed during high-demand periods.
+The system monitors and controls four campus zones and four device groups. Critical zones are prioritized, while flexible zones can be managed during high-demand periods.
 
 | No. | Campus zone | Priority | Connected load | ESP32 GPIO | 
 | ----- | ----- | ----- | ----- | ----- | 
-| 1 | Server & Security | Critical | 5.0 kW | 13 | 
-| 2 | Hostel Essentials | Critical | 6.0 kW | 16 | 
-| 3 | Classroom Block A (PIR) | Flexible | 5.4 kW | 27 | 
-| 4 | Computer Lab | Flexible | 8.5 kW | 26 | 
-| 5 | Mechanical Workshop | Flexible | 11.5 kW | 25 | 
-| 6 | Campus Canteen | Flexible | 6.5 kW | 33 | 
-| 7 | Admin & Offices | Flexible | 5.0 kW | 18 | 
-| 8 | Hostel Water Pumps | Flexible | 9.0 kW | 19 | 
+| 1 | Security & Server Room | Critical | 5.0 kW | 13 | 
+| 2 | Fans (15 units) | Flexible | 1.2 kW | 33 | 
+| 3 | Bulbs (50 units, PIR) | Flexible | 1.0 kW | 18 | 
+| 4 | Computer Lab | Flexible | 8.5 kW | 25 | 
+| 5 | TVs (8 units) | Flexible | 1.0 kW | 19 | 
+| 6 | Campus Canteen | Flexible | 6.5 kW | 27 | 
+| 7 | Admin & Offices | Flexible | 5.0 kW | 26 | 
+| 8 | ACs (5 units) | Critical | 10.0 kW | 32 | 
 
 ## 3. Main System Functions
 
@@ -39,7 +39,7 @@ The system monitors and controls eight campus zones. Critical zones are prioriti
 
 * Restore eligible loads when demand falls below the configured 70% threshold.
 
-* Use PIR-based occupancy detection for the Classroom Block A idle rule.
+* Use PIR-based occupancy detection for the bulbs idle rule.
 
 * Generate a 24-hour demand forecast using machine learning.
 
@@ -73,7 +73,7 @@ The system monitors and controls eight campus zones. Critical zones are prioriti
 | Component | Purpose / connection | 
 | ----- | ----- | 
 | ESP32 development board | Reads sensor inputs, communicates with the backend, and controls relays | 
-| 4-channel relay setup | Controls the eight campus zones | 
+| 4-channel relay setup | Controls the four campus zones | 
 | ACS712 current sensor | Measures current; connected through the required signal-conditioning circuit to GPIO 34 | 
 | PIR sensor | Detects occupancy; connected to GPIO 35 | 
 | Status LEDs | Indicates system status; GPIO 22, 23, and 17 | 

@@ -3,6 +3,7 @@ import {
   getMockDashboard,
   mockAddZone,
   mockImportCsv,
+  mockTogglePirMotion,
   mockToggleZone,
   mockTriggerNightAnomaly,
   mockUpdateSettings,
@@ -10,7 +11,8 @@ import {
   MOCK_MODEL_METRICS,
 } from './mockData';
 
-const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
+// Live backend by default. Set VITE_USE_MOCK=true to run the UI without a backend.
+const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
 
 const http = axios.create({ baseURL: BASE_URL, timeout: 15000 });
@@ -23,14 +25,7 @@ export const api = {
     return data;
   },
 
-async toggleSubZone(zoneId, subZoneId, targetState) {
-    if (USE_MOCK) return mockToggleSubZone(zoneId, subZoneId, targetState);
-    const { data } = await http.post(`/api/zones/${zoneId}/subzones/${subZoneId}/toggle`, {
-      target_state: targetState,
-    });
-    return data;
-  },
-async togglePirMotion(hasMotion) {
+  async togglePirMotion(hasMotion) {
     if (USE_MOCK) return mockTogglePirMotion(hasMotion);
     const { data } = await http.post('/api/demo/pir-motion', { motion_detected: hasMotion });
     return data;
@@ -71,7 +66,7 @@ async togglePirMotion(hasMotion) {
   },
   async triggerNightAnomalyTest() {
     if (USE_MOCK) return mockTriggerNightAnomaly();
-    const { data } = await http.post('/api/anomaly/test');
+    const { data } = await http.post('/api/alerts/test-anomaly');
     return data;
   },
   getAuditExportUrl() {

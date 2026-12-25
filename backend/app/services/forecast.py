@@ -14,6 +14,7 @@ MODEL_PATH = os.path.join(ROOT_DIR, "ml", "best_model.pkl")
 METRICS_PATH = os.path.join(ROOT_DIR, "ml", "model_metrics.json")
 CAMPUS_CSV_PATH = os.path.join(ROOT_DIR, "ml", "smartgrid_campus_readings.csv")
 
+CONNECTED_LOAD_KW = 38.2  # Every zone and device group ON (backend/seed.py)
 SAFE_LIMIT_KW = 34.85
 NIGHT_START_HOUR = 0
 NIGHT_END_HOUR = 5
@@ -160,7 +161,7 @@ class ForecastService:
         peak_hour = None
 
         for fut_dt, p in zip(fut_times, smooth_preds):
-            pred_kw = round(float(max(0.0, min(56.9, p))), 2)
+            pred_kw = round(float(max(0.0, min(CONNECTED_LOAD_KW, p))), 2)
             if pred_kw > SAFE_LIMIT_KW and not peak_detected:
                 peak_detected = True
                 peak_hour = fut_dt.strftime("%I:00 %p")
@@ -226,7 +227,7 @@ class ForecastService:
                 X_week[i, 13] = float(np.max(win_24))
                 X_week[i, 14] = float(np.min(win_24))
 
-            unmanaged_kw_series = np.clip(self.model.predict(X_week), 0.0, 56.9)
+            unmanaged_kw_series = np.clip(self.model.predict(X_week), 0.0, CONNECTED_LOAD_KW)
             unmanaged_peak_kw = float(np.max(unmanaged_kw_series))
 
         # UrjaSense AI: peak shaving above 34.85 kW + 15% PIR/night idle elimination

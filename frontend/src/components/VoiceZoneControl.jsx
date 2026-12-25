@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Volume2, VolumeX, ShieldCheck, CheckCircle2, AlertCircle } from 'lucide-react';
+import { isDeviceGroup } from '../api/deviceGroups';
 
 const ZONE_ALIASES = [
   { match: ['computer lab', 'computer', 'lab', 'labs'], nameHint: 'computer' },
-  { match: ['classroom', 'class room', 'class'], nameHint: 'classroom' },
-  { match: ['workshop', 'mechanical', 'machinery'], nameHint: 'workshop' },
   { match: ['canteen', 'cafeteria', 'mess', 'kitchen'], nameHint: 'canteen' },
-  { match: ['water pump', 'water pumps', 'pump', 'pumps'], nameHint: 'pump' },
   { match: ['admin', 'office', 'offices'], nameHint: 'admin' },
   { match: ['server', 'security'], nameHint: 'server' },
-  { match: ['hostel essential', 'hostel essentials', 'hostel'], nameHint: 'hostel' },
+  { match: ['ac', 'acs', 'a c', 'air conditioner', 'air conditioners', 'air conditioning'], nameHint: 'acs (' },
+  { match: ['fan', 'fans'], nameHint: 'fans (' },
+  { match: ['bulb', 'bulbs', 'light', 'lights'], nameHint: 'bulbs (' },
+  { match: ['tv', 'tvs', 't v', 'television', 'televisions'], nameHint: 'tvs (' },
 ];
 
 export default function VoiceZoneControl({
@@ -17,8 +18,6 @@ export default function VoiceZoneControl({
   totalDemandKw = 0,
   limitKw = 41,
   onToggleZone,
-  onToggleSubZone,
-  adminZone,
 }) {
   const [supported, setSupported] = useState(true);
   const [listening, setListening] = useState(false);
@@ -66,9 +65,10 @@ export default function VoiceZoneControl({
     });
     if (direct) return direct;
 
-    // 2. Alias match (prioritize specific names like "hostel pump" before "hostel")
+    // 2. Alias match on whole words, so "ac" does not match inside another word
+    const words = cmd.replace(/\./g, '');
     for (const entry of ZONE_ALIASES) {
-      if (entry.match.some((alias) => cmd.includes(alias))) {
+      if (entry.match.some((alias) => new RegExp(`\\b${alias}\\b`).test(words))) {
         const found = zones.find((z) =>
           String(z.name || '').toLowerCase().includes(entry.nameHint)
         );
@@ -84,8 +84,9 @@ export default function VoiceZoneControl({
 
     // Status query command
     if (cmd.includes('status') || cmd.includes('report') || cmd.includes('how many')) {
-      const onCount = zones.filter((z) => z.is_on).length;
-      const msg = `${onCount} of ${zones.length} zones are ON. Current demand is ${Number(totalDemandKw || 0).toFixed(1)} kW out of ${limitKw} kW cap.`;
+      const mainZones = zones.filter((z) => !isDeviceGroup(z));
+      const onCount = mainZones.filter((z) => z.is_on).length;
+      const msg = `${onCount} of ${mainZones.length} zones are ON. Current demand is ${Number(totalDemandKw || 0).toFixed(1)} kW out of ${limitKw} kW cap.`;
       report('success', msg);
       return;
     }
@@ -97,7 +98,7 @@ export default function VoiceZoneControl({
       /\b(turn on|switch on|power on|enable|restore|start)\b/.test(cmd);
 
     if (!wantsOff && !wantsOn) {
-      report('error', `Heard "${rawText}". Try "Turn on computer lab" or "Turn off workshop".`, 'Sorry, please say turn on or turn off followed by a zone name.');
+      report('error', `Heard "${rawText}". Try "Turn on computer lab" or "Turn off fans".`, 'Sorry, please say turn on or turn off followed by a zone name.');
       return;
     }
 
@@ -118,21 +119,6 @@ export default function VoiceZoneControl({
       return;
     }
 
-    // Check Admin sub-zones first if present
-    const subZones = adminZone?.sub_zones || [];
-    if (subZones.length > 0 && onToggleSubZone) {
-      const subMatch = subZones.find((sz) => {
-        const sName = String(sz.name || '').toLowerCase();
-        const sType = String(sz.type || '').toLowerCase();
-        return (sName && cmd.includes(sName)) || (sType && cmd.includes(sType));
-      });
-      if (subMatch) {
-        await onToggleSubZone(subMatch.id, targetOn);
-        report('success', `${subMatch.name} requested ${targetOn ? 'ON' : 'OFF'}.`);
-        return;
-      }
-    }
-
     // Match main zone
     const zone = findZoneFromSpeech(cmd);
     if (!zone) {
@@ -141,7 +127,7 @@ export default function VoiceZoneControl({
     }
 
     // Critical safety lock (never allow voice shutdown of CRITICAL zones)
-    if (zone.priority === 'CRITICAL' && !targetOn) {
+    if (zone.priority === 'CRITICAL' && !isDeviceGroup(zone) && !targetOn) {
       report(
         'warn',
         `Blocked: ${zone.name} is CRITICAL and cannot be turned off.`,
@@ -245,7 +231,7 @@ export default function VoiceZoneControl({
             </p>
             <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
               {supported
-                ? 'Free browser speech engine • Try: "Turn on computer lab", "Turn off workshop", "Status"'
+                ? 'Free browser speech engine • Try: "Turn on computer lab", "Turn off fans", "Status"'
                 : 'Not supported in this browser — open in Chrome or Microsoft Edge.'}
             </p>
           </div>

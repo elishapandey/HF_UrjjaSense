@@ -156,7 +156,7 @@ def evaluate_pir_rule(
     can_turn_on: bool = True,
 ) -> Dict[str, Any]:
     """
-    PIR occupancy rule for Classroom Block A (Zone 3).
+    PIR occupancy rule for the bulbs (Zone 3).
     Returns updated last_motion_time and optional action ("PIR_OFF" or "PIR_ON").
     """
     if motion_detected:

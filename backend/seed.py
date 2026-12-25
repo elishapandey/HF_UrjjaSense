@@ -8,16 +8,18 @@ from sqlalchemy import text
 from app.database import Base, SessionLocal, engine
 from app.models import Zone
 
-# Master 8-Zone Campus Reference Model (Total: 56.9 kW | Limit: 41.0 kW)
+# Demo layout: 4 zones (relays) and 4 device groups (LEDs). Total: 38.2 kW | Limit: 41.0 kW
+# The ESP32 firmware and the Zones page use these ids, so do not renumber them.
 DEFAULT_ZONES = [
-    {"id": 1, "name": "Server & Security",        "priority": "CRITICAL", "rated_kw": 5.0,  "relay_pin": 13},
-    {"id": 2, "name": "Hostel Essentials",        "priority": "CRITICAL", "rated_kw": 6.0,  "relay_pin": 16},
-    {"id": 3, "name": "Classroom Block A (PIR)",  "priority": "FLEXIBLE", "rated_kw": 5.4,  "relay_pin": 27},
-    {"id": 4, "name": "Computer Lab",             "priority": "FLEXIBLE", "rated_kw": 8.5,  "relay_pin": 26},
-    {"id": 5, "name": "Mechanical Workshop",      "priority": "FLEXIBLE", "rated_kw": 11.5, "relay_pin": 25},
-    {"id": 6, "name": "Campus Canteen",           "priority": "FLEXIBLE", "rated_kw": 6.5,  "relay_pin": 33},
-    {"id": 7, "name": "Admin & Offices",          "priority": "FLEXIBLE", "rated_kw": 5.0,  "relay_pin": 18},
-    {"id": 8, "name": "Hostel Water Pumps",       "priority": "FLEXIBLE", "rated_kw": 9.0,  "relay_pin": 19},
+    {"id": 1, "name": "Security & Server Room", "priority": "CRITICAL", "rated_kw": 5.0,  "relay_pin": 13},
+    {"id": 2, "name": "Fans (15 units)",        "priority": "FLEXIBLE", "rated_kw": 1.2,  "relay_pin": 33},
+    {"id": 3, "name": "Bulbs (50 units, PIR)",  "priority": "FLEXIBLE", "rated_kw": 1.0,  "relay_pin": 18},
+    {"id": 4, "name": "Computer Lab",           "priority": "FLEXIBLE", "rated_kw": 8.5,  "relay_pin": 25},
+    {"id": 5, "name": "TVs (8 units)",          "priority": "FLEXIBLE", "rated_kw": 1.0,  "relay_pin": 19},
+    {"id": 6, "name": "Campus Canteen",         "priority": "FLEXIBLE", "rated_kw": 6.5,  "relay_pin": 27},
+    {"id": 7, "name": "Admin & Offices",        "priority": "FLEXIBLE", "rated_kw": 5.0,  "relay_pin": 26},
+    # CRITICAL so that the Computer Lab is shed before the ACs
+    {"id": 8, "name": "ACs (5 units)",          "priority": "CRITICAL", "rated_kw": 10.0, "relay_pin": 32},
 ]
 
 

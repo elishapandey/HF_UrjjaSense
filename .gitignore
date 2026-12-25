@@ -5,9 +5,14 @@ venv/
 __pycache__/
 *.pyc
 *.db
+*.db-*
+secrets.h
 ml/*.pkl
 ml/*.joblib
+# Raw meter dumps are too big for GitHub; these two are small and needed
 ml/*.csv
+!ml/smartgrid_campus_readings.csv
+!ml/synthetic_campus_readings.csv
 frontend/dist/
 frontend/.vite/
 node_modules/

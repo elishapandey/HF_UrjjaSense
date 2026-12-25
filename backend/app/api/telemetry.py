@@ -7,30 +7,20 @@ from ..database import get_db
 from ..models import Alert, AuditLog, Reading, Zone
 from ..schemas import TelemetryRequest, TelemetryResponse
 from ..services.energy_logic import (
-    DEFAULT_LIMIT_KW,
-    DEFAULT_PIR_TIMEOUT_SECONDS,
-    DEFAULT_TARIFF_NPR_PER_KWH,
     calculate_energy_and_cost,
     evaluate_load_shedding,
     evaluate_pir_rule,
 )
+from ..services.system_state import (
+    PIR_ZONE_ID,
+    get_system_settings,
+    resolve_motion,
+    system_state,
+)
 
 router = APIRouter()
 
-PIR_ZONE_ID = 3  # Classroom Block A (PIR)
 MAX_ELAPSED_SECONDS = 60.0  # Cap gap so idle test pauses don't spike Wh
-
-# Shared runtime state (updated by settings routes in Mini-Project 4)
-system_state: Dict[str, Any] = {
-    "limit_kw": DEFAULT_LIMIT_KW,
-    "tariff_npr_per_kwh": DEFAULT_TARIFF_NPR_PER_KWH,
-    "mode": "AUTO",  # "AUTO" or "MANUAL"
-    "pir_timeout_seconds": DEFAULT_PIR_TIMEOUT_SECONDS,
-    "last_motion_time": None,
-    "last_reading_time": None,
-    "cumulative_wh": 0.0,
-    "last_status_level": "NORMAL",
-}
 
 
 @router.post("/telemetry", response_model=TelemetryResponse)
@@ -46,6 +36,13 @@ def receive_telemetry(data: TelemetryRequest, db: Session = Depends(get_db)):
 
     zone_by_id = {z.id: z for z in zones}
 
+    limit_kw, tariff_npr, auto_mode = get_system_settings(db)
+    system_state["limit_kw"] = limit_kw
+    system_state["tariff_npr_per_kwh"] = tariff_npr
+    system_state["mode"] = "AUTO" if auto_mode else "MANUAL"
+
+    motion_detected = resolve_motion(data.motion_detected)
+
     # 1. Confirmed-State Rule: update physical is_on ONLY from ESP32 relay_states
     if data.relay_states is not None:
         for z_key, physical_on in data.relay_states.items():
@@ -56,6 +53,8 @@ def receive_telemetry(data: TelemetryRequest, db: Session = Depends(get_db)):
             zone = zone_by_id.get(z_id)
             if zone is None:
                 continue
+            if z_id == PIR_ZONE_ID and physical_on and not zone.is_on:
+                system_state["last_motion_time"] = now  # Give a manual ON the full idle time
             zone.is_on = bool(physical_on)
             zone.last_updated = now
             # Clear pending request once ESP32 confirms matching physical state
@@ -99,7 +98,7 @@ def receive_telemetry(data: TelemetryRequest, db: Session = Depends(get_db)):
         current=data.current,
         power=data.power,
         scaled_kw=total_demand_kw,
-        motion_detected=data.motion_detected,
+        motion_detected=motion_detected,
         source=data.source,
         timestamp=now,
     ))
@@ -162,7 +161,7 @@ def receive_telemetry(data: TelemetryRequest, db: Session = Depends(get_db)):
             "reason": act["reason"],
         })
 
-    # 6. Evaluate PIR occupancy rule for Zone 3 (Classroom Block A)
+    # 6. Evaluate PIR occupancy rule for Zone 3 (Bulbs)
     pir_zone = zone_by_id.get(PIR_ZONE_ID)
     if pir_zone is not None and system_state["mode"].upper() == "AUTO":
         can_turn_on = (
@@ -172,7 +171,7 @@ def receive_telemetry(data: TelemetryRequest, db: Session = Depends(get_db)):
         )
         pir_res = evaluate_pir_rule(
             zone_is_on=pir_zone.is_on,
-            motion_detected=data.motion_detected,
+            motion_detected=motion_detected,
             last_motion_time=system_state["last_motion_time"],
             now=now,
             timeout_seconds=system_state["pir_timeout_seconds"],

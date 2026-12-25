@@ -66,19 +66,27 @@ export default function DashboardLayout({ user, onLogout }) {
 
   const handleToggleMode = async () => {
     if (!canControl || !data) return;
-    await api.updateSettings({ mode: data.mode === 'AUTO' ? 'MANUAL' : 'AUTO' });
-    fetchDashboard();
+    try {
+      await api.updateSettings({ mode: data.mode === 'AUTO' ? 'MANUAL' : 'AUTO' });
+      await fetchDashboard();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Mode change failed');
+    }
   };
 
   const handleSaveSettings = async (e) => {
     e.preventDefault();
     if (!canControl) return;
-    await api.updateSettings({
-      limit_kw: parseFloat(capInput),
-      tariff_npr_per_kwh: parseFloat(tariffInput),
-    });
-    setShowSettings(false);
-    fetchDashboard();
+    try {
+      await api.updateSettings({
+        limit_kw: parseFloat(capInput),
+        tariff_npr_per_kwh: parseFloat(tariffInput),
+      });
+      setShowSettings(false);
+      await fetchDashboard();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Saving settings failed');
+    }
   };
 
   return (
@@ -125,7 +133,9 @@ export default function DashboardLayout({ user, onLogout }) {
               </label>
               <input
                 type="number"
-                step="0.5"
+                step="any"
+                min="0.1"
+                required
                 value={capInput}
                 onChange={(e) => setCapInput(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border text-sm bg-transparent"
@@ -138,7 +148,9 @@ export default function DashboardLayout({ user, onLogout }) {
               </label>
               <input
                 type="number"
-                step="0.5"
+                step="any"
+                min="0.1"
+                required
                 value={tariffInput}
                 onChange={(e) => setTariffInput(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border text-sm bg-transparent"
@@ -209,6 +221,8 @@ export default function DashboardLayout({ user, onLogout }) {
               theme,
               user,
               canControl,
+              isAdmin: canControl,
+              canToggleZones: canControl,
               handleToggleZone,
               handleTriggerAnomaly: async () => {
                 await api.triggerNightAnomalyTest();

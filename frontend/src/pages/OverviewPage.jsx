@@ -4,11 +4,12 @@ import KpiHeader from '../components/KpiHeader';
 import DemandChart from '../components/DemandChart';
 import AlertsPanel from '../components/AlertsPanel';
 import AuditLogTable from '../components/AuditLogTable';
+import { isDeviceGroup } from '../api/deviceGroups';
 
 export default function OverviewPage() {
   const { data, theme, handleTriggerAnomaly } = useOutletContext();
 
-  const zones = data.zones || [];
+  const zones = (data.zones || []).filter((z) => !isDeviceGroup(z));
   const activeCount = zones.filter((z) => z.is_on).length;
   const shedCount = zones.filter((z) => z.auto_shed).length;
   const criticalCount = zones.filter((z) => z.priority === 'CRITICAL' && z.is_on).length;
