@@ -108,3 +108,9 @@ class HardwareCatalog(Base):
     production_spec = Column(String, nullable=True)
     unit_price_npr = Column(Float, nullable=False)
     notes = Column(String, nullable=True)
+
+class Setting(Base):
+    __tablename__ = "settings"
+
+    key = Column(String, primary_key=True, index=True)
+    value = Column(String, nullable=False)

@@ -1,15 +1,25 @@
 """
 UrjaSense - ESP32 Telemetry & Relay Echo Simulator
-Simulates ESP32 sending readings every 1.5s and echoing backend target_relays
-to confirm Pending -> ON/OFF states for UI & Voice control.
+Simulates ESP32 sending readings every 1.5s with device_id and dict relay_states.
+Echoes backend target_relays to confirm Pending -> ON/OFF states in the UI.
 """
 import time
 import requests
 
 API_URL = "http://127.0.0.1:8000/api/telemetry"
 
-# Initial physical states: 8 zones default to False (OFF)
-current_relays = [False] * 8
+# Initial physical states for the 8 Master Guide zones:
+# 1: Server (True), 2: Hostel (True), 3-8: Flexible (False initially)
+current_relays = {
+    "1": True,
+    "2": True,
+    "3": False,
+    "4": False,
+    "5": False,
+    "6": False,
+    "7": False,
+    "8": False,
+}
 
 print("🚀 UrjaSense ESP32 Simulator running...")
 print(f"📡 Sending telemetry to {API_URL} every 1.5 seconds.")
@@ -17,11 +27,12 @@ print("Press Ctrl + C to stop.\n")
 
 while True:
     payload = {
+        "device_id": "esp32-campus-main",
         "voltage": 229.4,
         "current": 14.8,
         "power_w": 3395.0,
         "motion_detected": True,
-        "relay_states": [1 if r else 0 for r in current_relays],
+        "relay_states": current_relays,
         "source": "SIMULATED"
     }
 
@@ -29,17 +40,26 @@ while True:
         response = requests.post(API_URL, json=payload, timeout=5)
         if response.status_code == 200:
             data = response.json()
-            targets = data.get("target_relays", current_relays)
-            
-            # Echo backend command: physical relays switch to target
-            if targets != current_relays:
-                print(f" State Switch Confirmed: {current_relays} -> {targets}")
-                current_relays = list(targets)
+            targets = data.get("target_relays")
+
+            # Handle targets returned as dict {"1": True, ...} or list [True, ...]
+            new_relays = dict(current_relays)
+            if isinstance(targets, dict):
+                for k, v in targets.items():
+                    new_relays[str(k)] = bool(v)
+            elif isinstance(targets, list):
+                for idx, v in enumerate(targets):
+                    new_relays[str(idx + 1)] = bool(v)
+
+            if new_relays != current_relays:
+                print(f"🔄 State Switch Confirmed: {current_relays} -> {new_relays}")
+                current_relays = new_relays
             else:
-                print(f" Telemetry heartbeat synced. Relays: {current_relays}")
+                on_zones = [k for k, v in current_relays.items() if v]
+                print(f"💚 Heartbeat synced (200 OK). Active Zones: {on_zones}")
         else:
-            print(f" Server returned status {response.status_code}: {response.text}")
+            print(f"⚠️ Status {response.status_code}: {response.text}")
     except requests.exceptions.RequestException as e:
-        print(f" Connection error: {e}")
+        print(f"❌ Connection error: {e}")
 
     time.sleep(1.5)
