@@ -102,13 +102,14 @@ class AuditLogOut(BaseModel):
 
     id: int
     zone_id: Optional[int] = None
+    zone_name: Optional[str] = None  # Added: matches UI table column
+    zone: Optional[str] = None       # Added: fallback for legacy components
     actor: str
     action: str
     reason: Optional[str] = None
     previous_state: Optional[bool] = None
     new_state: Optional[bool] = None
     timestamp: datetime.datetime
-
 
 class AlertOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
