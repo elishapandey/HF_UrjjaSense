@@ -22,6 +22,20 @@ export const api = {
     const { data } = await http.get('/api/dashboard');
     return data;
   },
+
+async toggleSubZone(zoneId, subZoneId, targetState) {
+    if (USE_MOCK) return mockToggleSubZone(zoneId, subZoneId, targetState);
+    const { data } = await http.post(`/api/zones/${zoneId}/subzones/${subZoneId}/toggle`, {
+      target_state: targetState,
+    });
+    return data;
+  },
+async togglePirMotion(hasMotion) {
+    if (USE_MOCK) return mockTogglePirMotion(hasMotion);
+    const { data } = await http.post('/api/demo/pir-motion', { motion_detected: hasMotion });
+    return data;
+  },
+
   async toggleZone(id, targetOn) {
     if (USE_MOCK) return mockToggleZone(id, targetOn);
     const { data } = await http.post(`/api/zones/${id}/toggle`, { target_state: targetOn });
