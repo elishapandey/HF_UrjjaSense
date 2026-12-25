@@ -18,11 +18,20 @@ const NIGHT_BASELINE_KW = 11.5;
 const TARIFF_NPR_PER_KWH = 11.0;
 
 const FEATURE_LABELS = {
-  lag_1h: "Previous Hour Load (lag_1h)",
-  hour: "Time of Day (hour)",
-  rolling_3h_mean: "3-Hour Rolling Average",
-  lag_24h: "Same Hour Yesterday (lag_24h)",
-  day_of_week: "Day of Week",
+  same_hour_avg_7d: "7-Day Same-Hour Average",
+  same_hour_avg_14d: "14-Day Same-Hour Average",
+  smooth_lag_24h: "Smoothed Yesterday Load",
+  prev_24h_mean: "Previous 24h Mean Load",
+  prev_24h_max: "Previous 24h Peak Load",
+  prev_24h_min: "Previous 24h Base Load",
+  hour_sin_1: "Diurnal Cycle (24h Sin)",
+  hour_cos_1: "Diurnal Cycle (24h Cos)",
+  hour_sin_2: "Harmonic Cycle (12h Sin)",
+  hour_cos_2: "Harmonic Cycle (12h Cos)",
+  hour_sin_3: "Harmonic Cycle (8h Sin)",
+  hour_cos_3: "Harmonic Cycle (8h Cos)",
+  dow_sin: "Weekly Cycle (Sin)",
+  dow_cos: "Weekly Cycle (Cos)",
   is_weekend: "Weekend Pattern",
 };
 
@@ -562,7 +571,7 @@ export default function MlAnalyticsTab() {
             </thead>
             <tbody>
               {comparison.map((row, idx) => {
-                const isRf = String(row.model).toLowerCase().includes("random forest");
+                const isRf = String(row.model).toLowerCase().includes("histgradientboosting");
                 return (
                   <tr key={idx} className="border-b" style={{ borderColor: "var(--border-subtle)" }}>
                     <td className="py-2.5 font-semibold" style={{ color: isRf ? "var(--accent)" : "var(--text-primary)" }}>
