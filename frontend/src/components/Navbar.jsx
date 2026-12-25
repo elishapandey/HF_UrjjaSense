@@ -1,10 +1,21 @@
-import { Sun, Moon, Wifi, WifiOff, Activity, Sliders, PlusCircle, Upload, UserCheck } from 'lucide-react';
+import { NavLink } from 'react-router-dom';
+import {
+  Sun,
+  Moon,
+  Wifi,
+  WifiOff,
+  Activity,
+  Sliders,
+  PlusCircle,
+  Upload,
+  UserCheck,
+  LayoutDashboard,
+  Cpu,
+} from 'lucide-react';
 
 export default function Navbar({
   theme,
   toggleTheme,
-  activeTab,
-  setActiveTab,
   isOnline,
   isStale,
   lastUpdated,
@@ -16,6 +27,18 @@ export default function Navbar({
   onOpenAddZone,
   onOpenCsvImport,
 }) {
+  const navClass = ({ isActive }) =>
+    `px-3 py-1.5 rounded-md transition flex items-center gap-1.5 cursor-pointer text-xs font-semibold ${
+      isActive
+        ? 'text-white'
+        : 'hover:opacity-80'
+    }`;
+
+  const navStyle = ({ isActive }) =>
+    isActive
+      ? { backgroundColor: 'var(--accent)', color: '#FFFFFF' }
+      : { color: 'var(--text-muted)' };
+
   return (
     <header
       className="sticky top-0 z-40 border-b backdrop-blur"
@@ -62,34 +85,24 @@ export default function Navbar({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div
+          {/* Main Navigation Tabs */}
+          <nav
             className="flex rounded-lg p-1 border text-xs font-semibold"
             style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-app)' }}
           >
-            <button
-              onClick={() => setActiveTab('overview')}
-              className="px-3 py-1.5 rounded-md transition cursor-pointer"
-              style={
-                activeTab === 'overview'
-                  ? { backgroundColor: 'var(--accent)', color: '#FFFFFF' }
-                  : { color: 'var(--text-muted)' }
-              }
-            >
-              Overview
-            </button>
-            <button
-              onClick={() => setActiveTab('ml')}
-              className="px-3 py-1.5 rounded-md transition flex items-center gap-1 cursor-pointer"
-              style={
-                activeTab === 'ml'
-                  ? { backgroundColor: 'var(--accent)', color: '#FFFFFF' }
-                  : { color: 'var(--text-muted)' }
-              }
-            >
+            <NavLink to="/dashboard" className={navClass} style={navStyle}>
+              <LayoutDashboard className="w-3.5 h-3.5" />
+              <span>Overview</span>
+            </NavLink>
+            <NavLink to="/zones" className={navClass} style={navStyle}>
+              <Cpu className="w-3.5 h-3.5" />
+              <span>Zones</span>
+            </NavLink>
+            <NavLink to="/ml" className={navClass} style={navStyle}>
               <Activity className="w-3.5 h-3.5" />
-              ML Analytics
-            </button>
-          </div>
+              <span>ML Analytics</span>
+            </NavLink>
+          </nav>
 
           <button
             onClick={onToggleMode}
