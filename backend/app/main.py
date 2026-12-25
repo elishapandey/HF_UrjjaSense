@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .api import telemetry
+from .api import analytics, telemetry
 from .database import Base, engine
 from . import models  # noqa: F401 — ensure all 8 tables are registered
 
@@ -20,6 +20,7 @@ app.add_middleware(
 )
 
 app.include_router(telemetry.router, prefix="/api", tags=["Telemetry"])
+app.include_router(analytics.router, prefix="/api", tags=["Analytics"])
 
 
 @app.get("/")
