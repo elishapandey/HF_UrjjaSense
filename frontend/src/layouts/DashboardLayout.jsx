@@ -177,7 +177,7 @@ export default function DashboardLayout() {
       />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
-        {errorMsg && (
+        {false && errorMsg && (
           <div className="p-3 rounded-xl border border-red-500/40 bg-red-500/10 text-red-500 text-xs font-medium">
             Connection Warning: {errorMsg}
           </div>
