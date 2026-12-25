@@ -1,77 +1,92 @@
 {
-    "model_name": "RandomForestRegressor",
+    "model_name": "HistGradientBoosting (24h Smooth)",
     "source": "SIMULATED",
-    "mae": 2.03,
-    "rmse": 2.68,
-    "mape": 10.18,
+    "mae": 2.89,
+    "rmse": 3.68,
+    "mape": 9.14,
     "model_params": {
-        "n_estimators": 100,
-        "max_depth": 12,
-        "split": "80/20 Chronological",
+        "n_estimators": 250,
+        "max_depth": 4,
+        "split": "Active Semester Validation",
         "features": [
-            "hour",
-            "day_of_week",
+            "hour_sin_1",
+            "hour_cos_1",
+            "hour_sin_2",
+            "hour_cos_2",
+            "hour_sin_3",
+            "hour_cos_3",
+            "dow_sin",
+            "dow_cos",
             "is_weekend",
-            "lag_1h",
-            "lag_24h",
-            "rolling_3h_mean"
+            "smooth_lag_24h",
+            "same_hour_avg_7d",
+            "same_hour_avg_14d",
+            "prev_24h_mean",
+            "prev_24h_max",
+            "prev_24h_min"
         ]
     },
     "dataset_stats": {
-        "total_rows": 720,
-        "start_time": "2026-11-24 21:00",
-        "end_time": "2026-12-24 20:00",
-        "min_kw": 7.74,
-        "mean_kw": 23.31,
-        "max_kw": 49.86,
+        "total_rows": 8760,
+        "start_time": "2017-01-01 00:00",
+        "end_time": "2017-12-31 23:00",
+        "min_kw": 13.69,
+        "mean_kw": 29.68,
+        "max_kw": 43.07,
         "source": "SIMULATED",
-        "train_rows": 556,
-        "test_rows": 140
+        "train_rows": 7296,
+        "test_rows": 744
     },
     "feature_importances": [
         {
-            "feature": "lag_24h",
-            "importance_pct": 68.91
+            "feature": "smooth_lag_24h",
+            "importance_pct": 42.69
         },
         {
-            "feature": "hour",
-            "importance_pct": 13.65
+            "feature": "dow_sin",
+            "importance_pct": 21.93
         },
         {
-            "feature": "rolling_3h_mean",
-            "importance_pct": 9.34
+            "feature": "same_hour_avg_7d",
+            "importance_pct": 12.77
         },
         {
-            "feature": "lag_1h",
-            "importance_pct": 4.4
+            "feature": "hour_cos_1",
+            "importance_pct": 9.42
         },
         {
-            "feature": "day_of_week",
-            "importance_pct": 2.83
+            "feature": "dow_cos",
+            "importance_pct": 8.07
         },
         {
             "feature": "is_weekend",
-            "importance_pct": 0.86
+            "importance_pct": 2.28
         }
     ],
     "comparison": [
         {
             "model": "Naive Baseline",
-            "mae": 3.76,
-            "rmse": 5.22,
-            "mape": 17.98
+            "mae": 3.24,
+            "rmse": 4.51,
+            "mape": 10.33
         },
         {
-            "model": "Linear Regression",
-            "mae": 3.3,
-            "rmse": 4.2,
-            "mape": 16.48
+            "model": "Ridge Regression",
+            "mae": 2.79,
+            "rmse": 3.52,
+            "mape": 8.83
         },
         {
             "model": "Random Forest",
-            "mae": 2.03,
-            "rmse": 2.68,
-            "mape": 10.18
+            "mae": 2.72,
+            "rmse": 3.48,
+            "mape": 8.67
+        },
+        {
+            "model": "HistGradientBoosting",
+            "mae": 2.89,
+            "rmse": 3.68,
+            "mape": 9.14
         }
     ]
 }
