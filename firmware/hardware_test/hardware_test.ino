@@ -4,7 +4,7 @@
 
     1 3 4 5   flip that zone's relay (also 2 6 7 8 with an 8-channel board)
     g y r     flip the green, yellow or red LED
-    b         beep the buzzer for half a second
+    b         two buzzer sounds: steady, then a 2500 Hz tone
     i         flip the relay polarity (if relays are ON when they should be OFF)
     0         everything off
     s         show the button, PIR and ACS712 readings for 10 seconds
@@ -84,10 +84,16 @@ void loop() {
   else if (c == 'y') flipLed(YELLOW, "Yellow");
   else if (c == 'r') flipLed(RED, "Red");
   else if (c == 'b') {
-    Serial.println("Beep");
+    Serial.println("Sound 1: steady");
+    pinMode(BUZZER, OUTPUT);
     digitalWrite(BUZZER, HIGH);
-    delay(500);
+    delay(1000);
     digitalWrite(BUZZER, LOW);
+    delay(1000);
+    Serial.println("Sound 2: tone");
+    tone(BUZZER, 2500);
+    delay(1000);
+    noTone(BUZZER);
   } else if (c == 'i') {
     activeLow = !activeLow;
     allOff();
