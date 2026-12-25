@@ -544,36 +544,34 @@ export default function MlAnalyticsTab() {
             <div>
               <h3 className="text-sm font-bold">NEA Monthly Electricity Cost Forecast (30-Day ML Projection)</h3>
               <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
-                41.0 kW Sanctioned Cap &bull; Peak Shaving (&lt; 34.85 kW) + PIR/Night Idle Cut &bull; Rs {neaProjection.tariff_npr_per_kwh}/kWh + Rs {neaProjection.demand_rate_npr_per_kva}/kVA (@ {neaProjection.power_factor} PF)
+                Two-part NEA Commercial Tariff: Rs {neaProjection.tariff_npr_per_kwh}/kWh Energy + Rs {neaProjection.demand_rate_npr_per_kva}/kVA Demand Charge (@ {neaProjection.power_factor} PF)
               </p>
             </div>
             <span
               className="px-2.5 py-1 rounded-full text-[11px] font-bold text-emerald-500 border border-emerald-500/30"
               style={{ backgroundColor: "rgba(16, 185, 129, 0.12)" }}
             >
-              AI SAVES NPR {Number(neaProjection.monthly_savings_npr || 0).toLocaleString()}/MO ({neaProjection.savings_pct}%)
+              AI SAVES NPR {Number(neaProjection.monthly_savings_npr || 0).toLocaleString()}/MO
             </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-3.5 rounded-xl border" style={{ backgroundColor: "var(--bg-app)", borderColor: "var(--border-subtle)" }}>
-              <p className="text-[11px] font-semibold uppercase" style={{ color: "var(--text-muted)" }}>Avg Load &amp; Peak Shaved</p>
-              <p className="text-lg font-bold mt-1">{neaProjection.avg_managed_kw} kW avg</p>
+              <p className="text-[11px] font-semibold uppercase" style={{ color: "var(--text-muted)" }}>30-Day Projected Energy</p>
+              <p className="text-lg font-bold mt-1">{Number(neaProjection.managed_monthly_kwh || 0).toLocaleString()} kWh</p>
               <p className="text-[11px] mt-1" style={{ color: "var(--text-muted)" }}>
-                Peak: {neaProjection.unmanaged_peak_kw} &rarr; {neaProjection.managed_peak_kw} kW
+                Peak shaved: {neaProjection.unmanaged_peak_kw} &rarr; {neaProjection.managed_peak_kw} kW
               </p>
             </div>
 
             <div className="p-3.5 rounded-xl border" style={{ backgroundColor: "var(--bg-app)", borderColor: "var(--border-subtle)" }}>
-              <p className="text-[11px] font-semibold uppercase" style={{ color: "var(--text-muted)" }}>30-Day NEA Energy Charge</p>
+              <p className="text-[11px] font-semibold uppercase" style={{ color: "var(--text-muted)" }}>NEA Energy Charge</p>
               <p className="text-lg font-bold mt-1">NPR {Number(neaProjection.energy_charge_npr || 0).toLocaleString()}</p>
-              <p className="text-[11px] mt-1" style={{ color: "var(--text-muted)" }}>
-                {Number(neaProjection.managed_monthly_kwh || 0).toLocaleString()} kWh (was {Number(neaProjection.projected_monthly_kwh || 0).toLocaleString()} kWh)
-              </p>
+              <p className="text-[11px] mt-1" style={{ color: "var(--text-muted)" }}>@ Rs {neaProjection.tariff_npr_per_kwh} / kWh</p>
             </div>
 
             <div className="p-3.5 rounded-xl border" style={{ backgroundColor: "var(--bg-app)", borderColor: "var(--border-subtle)" }}>
-              <p className="text-[11px] font-semibold uppercase" style={{ color: "var(--text-muted)" }}>NEA Demand &amp; Penalty</p>
+              <p className="text-[11px] font-semibold uppercase" style={{ color: "var(--text-muted)" }}>NEA Demand Charge</p>
               <p className="text-lg font-bold mt-1">NPR {Number(neaProjection.managed_demand_charge_npr || 0).toLocaleString()}</p>
               <p className="text-[11px] mt-1" style={{ color: "var(--text-muted)" }}>
                 Without AI: NPR {Number(neaProjection.unmanaged_demand_charge_npr || 0).toLocaleString()}
