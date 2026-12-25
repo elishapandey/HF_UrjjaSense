@@ -399,7 +399,7 @@ export default function MlAnalyticsTab() {
             <LineChart data={forecast} margin={{ top: 10, right: 16, left: -10, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
               <XAxis dataKey="time" stroke="var(--text-muted)" tick={{ fontSize: 11 }} />
-              <YAxis stroke="var(--text-muted)" domain={[0, 48]} tick={{ fontSize: 11 }} />
+              <YAxis stroke="var(--text-muted)" domain={[15, 42]} tick={{ fontSize: 11 }} />
               <Tooltip
                 contentStyle={{
                   backgroundColor: "var(--bg-card)",
