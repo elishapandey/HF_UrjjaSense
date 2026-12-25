@@ -67,7 +67,7 @@ def _load_active_campus_series() -> Optional[pd.DataFrame]:
         .sort_values("timestamp")
         .reset_index(drop=True)
     )
-    active = hourly[hourly["timestamp"] < pd.Timestamp("2017-12-16 00:00:00")]
+    active = hourly[hourly["timestamp"] <= pd.Timestamp("2017-11-17 23:00:00")]
     return active if len(active) >= 360 else hourly
 
 
@@ -122,9 +122,12 @@ class ForecastService:
         X_batch = np.empty((24, 15), dtype=np.float64)
         fut_times = []
 
+        # For SIMULATED baseline without live DB history, evaluate active weekday diurnal pattern (Wed -> Thu)
+        model_base_dt = base_dt if recent_history_kw else base_dt.replace(year=2017, month=11, day=15)
         for idx, h in enumerate(range(1, 25)):
-            fut_dt = base_dt + timedelta(hours=h)
-            fut_times.append(fut_dt)
+            display_dt = base_dt + timedelta(hours=h)
+            fut_dt = model_base_dt + timedelta(hours=h)
+            fut_times.append(display_dt)
 
             end_pos = n_hist + h - 24
             win_24 = history[end_pos - 24 : end_pos]
