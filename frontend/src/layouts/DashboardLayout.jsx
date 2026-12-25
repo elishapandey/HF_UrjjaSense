@@ -6,7 +6,7 @@ import Navbar from '../components/Navbar';
 import AddZoneModal from '../components/AddZoneModal';
 import CsvImportModal from '../components/CsvImportModal';
 
-export default function DashboardLayout() {
+export default function DashboardLayout({ user, onLogout }) {
   const { theme, toggleTheme } = useTheme();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -21,6 +21,7 @@ export default function DashboardLayout() {
   const [tariffInput, setTariffInput] = useState('11.0');
 
   const lastSyncRef = useRef(Date.now());
+  const canControl = user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
 
   const fetchDashboard = async () => {
     try {
@@ -51,6 +52,10 @@ export default function DashboardLayout() {
   }, []);
 
   const handleToggleZone = async (zoneId, targetOn) => {
+    if (!canControl) {
+      setErrorMsg('View-only account: sign in as Admin or Super Admin to toggle zones.');
+      return;
+    }
     try {
       await api.toggleZone(zoneId, targetOn);
       await fetchDashboard();
@@ -60,13 +65,14 @@ export default function DashboardLayout() {
   };
 
   const handleToggleMode = async () => {
-    if (!data) return;
+    if (!canControl || !data) return;
     await api.updateSettings({ mode: data.mode === 'AUTO' ? 'MANUAL' : 'AUTO' });
     fetchDashboard();
   };
 
   const handleSaveSettings = async (e) => {
     e.preventDefault();
+    if (!canControl) return;
     await api.updateSettings({
       limit_kw: parseFloat(capInput),
       tariff_npr_per_kwh: parseFloat(tariffInput),
@@ -81,6 +87,9 @@ export default function DashboardLayout() {
       style={{ backgroundColor: 'var(--bg-app)', color: 'var(--text-primary)' }}
     >
       <Navbar
+        user={user}
+        canControl={canControl}
+        onLogout={onLogout}
         theme={theme}
         toggleTheme={toggleTheme}
         isOnline={isOnline}
@@ -90,9 +99,10 @@ export default function DashboardLayout() {
         scaleSource={data?.source}
         mode={data?.mode || 'AUTO'}
         onToggleMode={handleToggleMode}
-        onOpenAddZone={() => setShowAddZone(true)}
-        onOpenCsvImport={() => setShowCsvImport(true)}
+        onOpenAddZone={() => canControl && setShowAddZone(true)}
+        onOpenCsvImport={() => canControl && setShowCsvImport(true)}
         onOpenSettings={() => {
+          if (!canControl) return;
           if (data) {
             setCapInput(String(data.limit_kw));
             setTariffInput(String(data.tariff_npr_per_kwh));
@@ -101,8 +111,7 @@ export default function DashboardLayout() {
         }}
       />
 
-      {/* Settings Modal */}
-      {showSettings && (
+      {showSettings && canControl && (
         <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={handleSaveSettings}
@@ -158,7 +167,7 @@ export default function DashboardLayout() {
       )}
 
       <AddZoneModal
-        isOpen={showAddZone}
+        isOpen={showAddZone && canControl}
         onClose={() => setShowAddZone(false)}
         onAddZone={async (payload) => {
           await api.addZone({ ...payload, relay_pin: payload.gpio });
@@ -167,7 +176,7 @@ export default function DashboardLayout() {
       />
 
       <CsvImportModal
-        isOpen={showCsvImport}
+        isOpen={showCsvImport && canControl}
         onClose={() => setShowCsvImport(false)}
         onImportCsv={async (file) => {
           const res = await api.importCsv(file);
@@ -177,9 +186,15 @@ export default function DashboardLayout() {
       />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
-        {false && errorMsg && (
+        {!canControl && (
+          <div className="p-3 rounded-xl border border-sky-500/30 bg-sky-500/10 text-sky-500 text-xs font-medium">
+            Signed in as <strong>Normal User (View Only)</strong>. Sign in as <strong>Admin</strong> or <strong>Super Admin</strong> to toggle zones, add loads, import CSVs, or change grid limits.
+          </div>
+        )}
+
+        {errorMsg && (
           <div className="p-3 rounded-xl border border-red-500/40 bg-red-500/10 text-red-500 text-xs font-medium">
-            Connection Warning: {errorMsg}
+            {errorMsg}
           </div>
         )}
 
@@ -192,12 +207,14 @@ export default function DashboardLayout() {
             context={{
               data,
               theme,
+              user,
+              canControl,
               handleToggleZone,
               handleTriggerAnomaly: async () => {
                 await api.triggerNightAnomalyTest();
                 fetchDashboard();
               },
-              onOpenAddZone: () => setShowAddZone(true),
+              onOpenAddZone: () => canControl && setShowAddZone(true),
             }}
           />
         )}

@@ -8,12 +8,18 @@ import {
   Sliders,
   PlusCircle,
   Upload,
-  UserCheck,
+  LogOut,
   LayoutDashboard,
   Cpu,
+  ShieldCheck,
+  User as UserIcon,
 } from 'lucide-react';
+import UrjaSenseLogo from './UrjaSenseLogo';
 
 export default function Navbar({
+  user,
+  canControl = false,
+  onLogout,
   theme,
   toggleTheme,
   isOnline,
@@ -29,9 +35,7 @@ export default function Navbar({
 }) {
   const navClass = ({ isActive }) =>
     `px-3 py-1.5 rounded-md transition flex items-center gap-1.5 cursor-pointer text-xs font-semibold ${
-      isActive
-        ? 'text-white'
-        : 'hover:opacity-80'
+      isActive ? 'text-white' : 'hover:opacity-80'
     }`;
 
   const navStyle = ({ isActive }) =>
@@ -39,50 +43,50 @@ export default function Navbar({
       ? { backgroundColor: 'var(--accent)', color: '#FFFFFF' }
       : { color: 'var(--text-muted)' };
 
+  const isAdmin = user?.role === 'ADMIN';
+  const RoleIcon = isAdmin ? ShieldCheck : UserIcon;
+
   return (
     <header
       className="sticky top-0 z-40 border-b backdrop-blur"
       style={{ backgroundColor: 'var(--bg-header)', borderColor: 'var(--border-subtle)' }}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div
-            className="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-white shadow-md"
-            style={{ backgroundColor: 'var(--accent)' }}
-          >
-            U
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-lg font-bold tracking-tight">UrjaSense</h1>
-              {!isOnline || isStale ? (
-                null
-              ) : (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
-                  <Wifi className="w-3 h-3" />
-                  {dataSource || 'LIVE'} (1.5s)
-                </span>
-              )}
-              <span
-                className="px-2 py-0.5 rounded-full text-[11px] font-semibold border"
-                style={{
-                  backgroundColor: 'var(--accent-soft)',
-                  color: 'var(--accent-soft-text)',
-                  borderColor: 'var(--accent)',
-                }}
-              >
-                {scaleSource || 'SIMULATED'} SCALE: 56.9 kW
+        <div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <UrjaSenseLogo size={32} textClass="text-lg" />
+
+            {!isOnline || isStale ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-500/15 text-red-500 border border-red-500/30">
+                <WifiOff className="w-3 h-3" />
+                {!isOnline ? 'OFFLINE' : 'STALE DATA'}
               </span>
-            </div>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Smart Load Control &amp; ML Peak Forecast • Last sync:{' '}
-              {lastUpdated ? new Date(lastUpdated).toLocaleTimeString() : 'Connecting...'}
-            </p>
+            ) : (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
+                <Wifi className="w-3 h-3" />
+                {dataSource || 'LIVE'} (1.5s)
+              </span>
+            )}
+
+            <span
+              className="px-2 py-0.5 rounded-full text-[11px] font-semibold border"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                color: 'var(--accent-soft-text)',
+                borderColor: 'var(--accent)',
+              }}
+            >
+              {scaleSource || 'SIMULATED'} SCALE
+            </span>
           </div>
+
+          <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+            Smart Load Control &amp; ML Peak Forecast • Last sync:{' '}
+            {lastUpdated ? new Date(lastUpdated).toLocaleTimeString() : 'Connecting...'}
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Main Navigation Tabs */}
           <nav
             className="flex rounded-lg p-1 border text-xs font-semibold"
             style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-app)' }}
@@ -102,40 +106,47 @@ export default function Navbar({
           </nav>
 
           <button
+            disabled={!canControl}
             onClick={onToggleMode}
-            className="px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer"
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             style={{
               backgroundColor: 'var(--accent-soft)',
               color: 'var(--accent-soft-text)',
               borderColor: 'var(--accent)',
             }}
+            title={canControl ? 'Switch AUTO / MANUAL mode' : 'Admin access required'}
           >
             Mode: {mode}
           </button>
 
           <button
+            disabled={!canControl}
             onClick={onOpenAddZone}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}
+            title={canControl ? 'Add a new zone' : 'Admin access required'}
           >
             <PlusCircle className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
             <span className="hidden sm:inline">Add Zone</span>
           </button>
 
           <button
+            disabled={!canControl}
             onClick={onOpenCsvImport}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}
+            title={canControl ? 'Import CSV data' : 'Admin access required'}
           >
             <Upload className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
             <span className="hidden sm:inline">CSV</span>
           </button>
 
           <button
+            disabled={!canControl}
             onClick={onOpenSettings}
-            className="p-2 rounded-lg border cursor-pointer"
+            className="p-2 rounded-lg border cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}
-            title="Edit Demand Cap & NPR Tariff"
+            title={canControl ? 'Edit Demand Cap & NPR Tariff' : 'Admin access required'}
           >
             <Sliders className="w-4 h-4" />
           </button>
@@ -144,17 +155,40 @@ export default function Navbar({
             onClick={toggleTheme}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer"
             style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}
+            title="Toggle Light / Dark theme"
           >
-            {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-violet-600" />}
+            {theme === 'dark' ? (
+              <Sun className="w-3.5 h-3.5 text-amber-400" />
+            ) : (
+              <Moon className="w-3.5 h-3.5 text-violet-600" />
+            )}
           </button>
 
           <span
-            className="hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border"
-            style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border ${
+              isAdmin
+                ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30'
+                : 'bg-sky-500/15 text-sky-500 border-sky-500/30'
+            }`}
+            title={user?.email || user?.phone || ''}
           >
-            <UserCheck className="w-3.5 h-3.5 text-emerald-500" />
-            Admin
+            <RoleIcon className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">{isAdmin ? 'Admin' : 'User'}</span>
           </span>
+
+          <button
+            onClick={onLogout}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer hover:opacity-80"
+            style={{
+              backgroundColor: 'var(--bg-app)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-muted)',
+            }}
+            title="Log out"
+          >
+            <LogOut className="w-3.5 h-3.5 text-red-500" />
+            <span className="hidden md:inline">Log out</span>
+          </button>
         </div>
       </div>
     </header>
