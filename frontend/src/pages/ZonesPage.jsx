@@ -17,6 +17,7 @@ import {
   AirVent,
 } from 'lucide-react';
 import ZoneGrid from '../components/ZoneGrid';
+import VoiceZoneControl from '../components/VoiceZoneControl';
 import { api } from '../api/client';
 
 export default function ZonesPage() {
@@ -84,6 +85,14 @@ export default function ZonesPage() {
 
   return (
     <div className="space-y-6">
+      <VoiceZoneControl
+        zones={zones}
+        totalDemandKw={data.total_demand_kw}
+        limitKw={data.limit_kw}
+        onToggleZone={handleToggleZone}
+        onToggleSubZone={handleSubZoneToggle}
+        adminZone={adminZone}
+      />
       {/* Top Title Banner */}
       <div
         className="rounded-xl p-5 border shadow-sm flex flex-wrap items-center justify-between gap-4"
