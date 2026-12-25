@@ -235,3 +235,33 @@ def check_night_anomaly(
         "severity": "NORMAL",
         "message": "Normal consumption within expected baseline.",
     }
+
+_pred_cache = {"ts": 0.0, "data": None}
+
+
+def get_24h_prediction() -> List[dict]:
+    """Alias expected by backend/app/api/dashboard.py (cached 60s for 1.5s polling)."""
+    now_ts = time.monotonic()
+    if _pred_cache["data"] is not None and (now_ts - _pred_cache["ts"]) < 60.0:
+        return _pred_cache["data"]
+    res = get_24h_forecast()
+    out = []
+    for pt in res.get("forecast", []):
+        iso = pt["forecast_time"]
+        out.append({
+            "hour": iso[11:16],
+            "predicted_kw": round(float(pt["predicted_kw"]), 2),
+            "timestamp": iso,
+            "forecast_time": iso,
+        })
+    _pred_cache["data"] = out
+    _pred_cache["ts"] = now_ts
+    return out
+
+
+def get_model_metrics() -> dict:
+    """Alias expected by backend/app/api/dashboard.py."""
+    if os.path.exists(METRICS_PATH):
+        with open(METRICS_PATH, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return _load_metrics()

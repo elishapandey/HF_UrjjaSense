@@ -192,7 +192,7 @@ export default function DashboardLayout({ user, onLogout }) {
           </div>
         )}
 
-        {errorMsg && (
+        {errorMsg && !/timeout|network error|unable to reach/i.test(errorMsg) && (
           <div className="p-3 rounded-xl border border-red-500/40 bg-red-500/10 text-red-500 text-xs font-medium">
             {errorMsg}
           </div>

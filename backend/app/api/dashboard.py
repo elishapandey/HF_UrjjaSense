@@ -105,8 +105,8 @@ def get_dashboard(db: Session = Depends(get_db)):
         .first()
     )
 
-    if latest_reading and latest_reading.power_w is not None:
-        current_demand_kw = round(latest_reading.power_w / 1000.0, 2)
+    if latest_reading and latest_reading.power is not None:
+        current_demand_kw = round(latest_reading.power / 1000.0, 2)
         data_source = getattr(latest_reading, "source", "SIMULATED")
         last_updated = latest_reading.timestamp
     else:
@@ -191,23 +191,66 @@ def get_dashboard(db: Session = Depends(get_db)):
             )
         )
 
+    formatted_zones = [
+        {
+            "id": z.id,
+            "name": z.name,
+            "priority": z.priority,
+            "rated_kw": z.rated_kw,
+            "relay_pin": z.relay_pin,
+            "gpio": z.relay_pin,
+            "is_on": z.is_on,
+            "requested_on": z.requested_on,
+            "auto_shed": z.auto_shed,
+            "last_updated": z.last_updated.isoformat() if getattr(z, "last_updated", None) else None,
+        }
+        for z in zones
+    ]
+    formatted_alerts = [
+        {
+            "id": a.id,
+            "zone_id": a.zone_id,
+            "alert_type": a.alert_type,
+            "message": a.message,
+            "severity": a.severity,
+            "is_resolved": a.is_resolved,
+            "timestamp": a.timestamp.isoformat() if getattr(a, "timestamp", None) else None,
+        }
+        for a in alerts
+    ]
+    ml_metrics_obj = get_model_metrics() if callable(get_model_metrics) else None
+
     return {
         "current_demand_kw": current_demand_kw,
+        "total_demand_kw": current_demand_kw,
         "limit_kw": limit_kw,
         "current_limit_kw": limit_kw,
         "demand_limit_kw": limit_kw,
+        "shed_threshold_kw": round(limit_kw * 0.85, 2),
+        "restore_threshold_kw": round(limit_kw * 0.70, 2),
         "status_level": status_level,
         "auto_mode": auto_mode,
-        "zones": zones,
+        "mode": "AUTO" if auto_mode else "MANUAL",
+        "zones": formatted_zones,
         "forecast": forecast_data,
-        "alerts": alerts,
+        "model_metrics": {
+            "model_name": ml_metrics_obj.get("model_name") if ml_metrics_obj else "HistGradientBoosting (24h Smooth)",
+            "source": ml_metrics_obj.get("source", "SIMULATED") if ml_metrics_obj else "SIMULATED",
+            "mae": ml_metrics_obj.get("mae") if ml_metrics_obj else None,
+            "rmse": ml_metrics_obj.get("rmse") if ml_metrics_obj else None,
+            "mape": ml_metrics_obj.get("mape") if ml_metrics_obj else None,
+        },
+        "alerts": formatted_alerts,
         "audit_logs": formatted_audit_logs,
         "total_energy_kwh": total_energy_kwh,
+        "cumulative_wh": round(float(total_energy_kwh or 0.0) * 1000.0, 2),
         "estimated_cost_npr": estimated_cost_npr,
         "estimated_savings_npr": estimated_savings_npr,
         "tariff_npr": tariff_npr,
         "tariff_npr_kwh": tariff_npr,
+        "tariff_npr_per_kwh": tariff_npr,
         "data_source": data_source,
+        "source": data_source,
         "last_updated": last_updated
     }
 
@@ -371,7 +414,7 @@ async def import_meter_csv(
                 timestamp=ts,
                 voltage=v,
                 current=c,
-                power_w=p,
+                power=p,
                 source="CSV_IMPORT"
             )
             db.add(reading)
@@ -399,7 +442,7 @@ def trigger_test_anomaly(db: Session = Depends(get_db)):
         timestamp=fake_night_time,
         voltage=228.4,
         current=96.5,
-        power_w=22040.0,
+        power=22040.0,
         source="SIMULATED"
     )
     db.add(anomaly_reading)

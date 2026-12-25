@@ -57,10 +57,7 @@ export default function Navbar({
             <UrjaSenseLogo size={32} textClass="text-lg" />
 
             {!isOnline || isStale ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-500/15 text-red-500 border border-red-500/30">
-                <WifiOff className="w-3 h-3" />
-                {!isOnline ? 'OFFLINE' : 'STALE DATA'}
-              </span>
+              null
             ) : (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
                 <Wifi className="w-3 h-3" />
