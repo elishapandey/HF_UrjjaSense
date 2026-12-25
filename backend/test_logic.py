@@ -72,4 +72,12 @@ assert p_on["action"] == "PIR_ON" and p_on["new_state"] is True
 e = calculate_energy_and_cost(power_w=1000.0, elapsed_seconds=3600.0, tariff_npr_per_kwh=11.0)
 assert e["energy_wh"] == 1000.0 and e["energy_kwh"] == 1.0 and e["cost_npr"] == 11.0
 
-print("ALL 8 MINI-PROJECT 3 LOGIC TESTS PASSED!")
+# 9. Demo layout: ACs and fans push 25.0 kW to 36.2 kW, and only the Computer Lab is shed
+from seed import DEFAULT_ZONES
+
+demo = [{**z, "is_on": z["id"] in (1, 6, 7, 4, 8, 2), "auto_shed": False} for z in DEFAULT_ZONES]
+r9 = evaluate_load_shedding(demo, total_demand_kw=sum(z["rated_kw"] for z in demo if z["is_on"]))
+assert r9["status_level"] == "SHED" and r9["projected_demand_kw"] == 27.7
+assert [a["zone_id"] for a in r9["actions"]] == [4]
+
+print("ALL 9 LOGIC TESTS PASSED!")

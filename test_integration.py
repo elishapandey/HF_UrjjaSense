@@ -19,7 +19,7 @@ def test_everything():
         import json
         with open("ml/model_metrics.json", "r") as f:
             metrics = json.load(f)
-            print(f"\nModel Metrics Verified: MAPE={metrics['achieved_mape']}%")
+            print(f"\nModel Metrics Verified: MAPE={metrics['mape']}%")
     except Exception as e:
         print(f"Error loading metrics JSON: {e}")
 

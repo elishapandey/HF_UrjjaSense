@@ -8,17 +8,16 @@ import requests
 
 API_URL = "http://127.0.0.1:8000/api/telemetry"
 
-# Initial physical states for the 8 Master Guide zones:
-# 1: Server (True), 2: Hostel (True), 3-8: Flexible (False initially)
+# Same start as the ESP32: the 4 zones are ON, the 4 device groups are OFF
 current_relays = {
-    "1": True,
-    "2": True,
-    "3": False,
-    "4": False,
-    "5": False,
-    "6": False,
-    "7": False,
-    "8": False,
+    "1": True,   # Security & Server Room
+    "6": True,   # Campus Canteen
+    "7": True,   # Admin & Offices
+    "4": True,   # Computer Lab
+    "8": False,  # ACs
+    "2": False,  # Fans
+    "3": False,  # Bulbs (PIR)
+    "5": False,  # TVs
 }
 
 print("🚀 UrjaSense ESP32 Simulator running...")
@@ -30,7 +29,7 @@ while True:
         "device_id": "esp32-campus-main",
         "voltage": 229.4,
         "current": 14.8,
-        "power_w": 3395.0,
+        "power": 3395.0,
         "motion_detected": True,
         "relay_states": current_relays,
         "source": "SIMULATED"

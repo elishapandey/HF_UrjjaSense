@@ -5,7 +5,7 @@ audit logs with resolved zone names, CSV import/export, and demo anomaly trigger
 """
 import csv
 import io
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
@@ -17,8 +17,16 @@ from ..models import Alert, AuditLog, Forecast, Reading, Setting, Zone
 from ..schemas import (
     AuditLogOut,
     DashboardResponse,
+    PirDemoRequest,
     SettingsResponse,
     SettingsUpdateRequest,
+)
+from ..services.energy_logic import evaluate_load_shedding
+from ..services.system_state import (
+    PIR_ZONE_ID,
+    get_system_settings,
+    pir_idle_seconds,
+    system_state,
 )
 
 # Resilient import for Alisha's ML forecasting service
@@ -37,34 +45,13 @@ router = APIRouter(tags=["Dashboard & Settings"])
 
 
 # ------------------------------------------------------------------
-# Helper Functions for System Limits & Settings
+# Helper Functions
 # ------------------------------------------------------------------
-def get_system_settings(db: Session):
-    """Retrieve runtime settings or fall back to Master Guide defaults."""
-    limit_kw = 41.0
-    tariff_npr = 11.0
-    auto_mode = True
-
-    try:
-        limit_setting = db.query(Setting).filter(
-            (Setting.key == "demand_limit_kw") | (Setting.key == "limit_kw")
-        ).first()
-        if limit_setting and limit_setting.value:
-            limit_kw = float(limit_setting.value)
-
-        tariff_setting = db.query(Setting).filter(
-            (Setting.key == "tariff_npr_kwh") | (Setting.key == "tariff_npr")
-        ).first()
-        if tariff_setting and tariff_setting.value:
-            tariff_npr = float(tariff_setting.value)
-
-        mode_setting = db.query(Setting).filter(Setting.key == "auto_mode").first()
-        if mode_setting and mode_setting.value:
-            auto_mode = mode_setting.value.lower() in ("true", "1", "yes")
-    except Exception:
-        pass
-
-    return limit_kw, tariff_npr, auto_mode
+def as_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    """DB times are UTC without a zone. Mark them, or browsers read them as local time."""
+    if dt is None or dt.tzinfo is not None:
+        return dt
+    return dt.replace(tzinfo=timezone.utc)
 
 
 def generate_synthetic_24h_forecast(base_kw: float = 24.0):
@@ -101,12 +88,17 @@ def get_dashboard(db: Session = Depends(get_db)):
 
     latest_reading = (
         db.query(Reading)
+        .filter(Reading.source != "CSV_IMPORT")  # Imported history is not live demand
         .order_by(Reading.timestamp.desc())
         .first()
     )
 
-    if latest_reading and latest_reading.power is not None:
-        current_demand_kw = round(latest_reading.power / 1000.0, 2)
+    if latest_reading:
+        # scaled_kw is the campus demand; power is only the watts measured on the demo board
+        if latest_reading.scaled_kw is not None:
+            current_demand_kw = round(latest_reading.scaled_kw, 2)
+        else:
+            current_demand_kw = round(latest_reading.power / 1000.0, 2)
         data_source = getattr(latest_reading, "source", "SIMULATED")
         last_updated = latest_reading.timestamp
     else:
@@ -114,19 +106,28 @@ def get_dashboard(db: Session = Depends(get_db)):
         data_source = "SIMULATED"
         last_updated = datetime.utcnow()
 
-    # Hysteresis: >85% (34.85 kW) shed/overload, <70% (28.70 kW) restore
-    shed_threshold = 0.85 * limit_kw
-    restore_threshold = 0.70 * limit_kw
+    # Same rules as telemetry, so the dashboard and the ESP32 always agree
+    decision = evaluate_load_shedding(
+        zones=[
+            {
+                "id": z.id,
+                "name": z.name,
+                "priority": z.priority,
+                "rated_kw": z.rated_kw,
+                "is_on": z.is_on,
+                "auto_shed": z.auto_shed,
+            }
+            for z in zones
+        ],
+        total_demand_kw=current_demand_kw,
+        limit_kw=limit_kw,
+        mode="AUTO" if auto_mode else "MANUAL",
+    )
+    status_level = decision["status_level"]
 
-    if current_demand_kw >= shed_threshold:
-        status_level = "OVERLOAD" if current_demand_kw > limit_kw else "WARNING"
-    elif current_demand_kw >= restore_threshold:
-        status_level = "ELEVATED"
-    else:
-        status_level = "NORMAL"
-
-    reading_count = db.query(Reading).count()
-    total_energy_kwh = round((current_demand_kw * 12.0) + (reading_count * 0.05), 2)
+    # Energy counted from telemetry since the server started
+    cumulative_wh = system_state["cumulative_wh"]
+    total_energy_kwh = round(cumulative_wh / 1000.0, 4)
     estimated_cost_npr = round(total_energy_kwh * tariff_npr, 2)
     estimated_savings_npr = round(estimated_cost_npr * 0.14, 2)
 
@@ -187,7 +188,7 @@ def get_dashboard(db: Session = Depends(get_db)):
                 reason=log.reason or "Automatic Rule",
                 previous_state=getattr(log, "previous_state", None),
                 new_state=getattr(log, "new_state", None),
-                timestamp=log.timestamp or datetime.utcnow(),
+                timestamp=as_utc(log.timestamp or datetime.utcnow()),
             )
         )
 
@@ -202,7 +203,9 @@ def get_dashboard(db: Session = Depends(get_db)):
             "is_on": z.is_on,
             "requested_on": z.requested_on,
             "auto_shed": z.auto_shed,
-            "last_updated": z.last_updated.isoformat() if getattr(z, "last_updated", None) else None,
+            "last_updated": as_utc(z.last_updated),
+            "pir_active": system_state["motion_active"] if z.id == PIR_ZONE_ID else None,
+            "pir_idle_seconds": pir_idle_seconds() if z.id == PIR_ZONE_ID else None,
         }
         for z in zones
     ]
@@ -214,7 +217,7 @@ def get_dashboard(db: Session = Depends(get_db)):
             "message": a.message,
             "severity": a.severity,
             "is_resolved": a.is_resolved,
-            "timestamp": a.timestamp.isoformat() if getattr(a, "timestamp", None) else None,
+            "timestamp": as_utc(a.timestamp),
         }
         for a in alerts
     ]
@@ -243,15 +246,20 @@ def get_dashboard(db: Session = Depends(get_db)):
         "alerts": formatted_alerts,
         "audit_logs": formatted_audit_logs,
         "total_energy_kwh": total_energy_kwh,
-        "cumulative_wh": round(float(total_energy_kwh or 0.0) * 1000.0, 2),
+        "cumulative_wh": round(cumulative_wh, 2),
         "estimated_cost_npr": estimated_cost_npr,
         "estimated_savings_npr": estimated_savings_npr,
         "tariff_npr": tariff_npr,
         "tariff_npr_kwh": tariff_npr,
         "tariff_npr_per_kwh": tariff_npr,
+        "raw_dc": {
+            "voltage": latest_reading.voltage,
+            "current": latest_reading.current,
+            "power": latest_reading.power,
+        } if latest_reading else None,
         "data_source": data_source,
         "source": data_source,
-        "last_updated": last_updated
+        "last_updated": as_utc(last_updated)
     }
 
 
@@ -290,7 +298,7 @@ def get_audit_logs(
                 reason=log.reason or "Automatic Rule",
                 previous_state=getattr(log, "previous_state", None),
                 new_state=getattr(log, "new_state", None),
-                timestamp=log.timestamp or datetime.utcnow(),
+                timestamp=as_utc(log.timestamp or datetime.utcnow()),
             )
         )
     return output
@@ -338,7 +346,8 @@ def get_settings(db: Session = Depends(get_db)):
         "demand_limit_kw": limit_kw,
         "tariff_npr": tariff_npr,
         "tariff_npr_kwh": tariff_npr,
-        "auto_mode": auto_mode
+        "auto_mode": auto_mode,
+        "mode": "AUTO" if auto_mode else "MANUAL",
     }
 
 
@@ -358,31 +367,43 @@ def update_settings(payload: SettingsUpdateRequest, db: Session = Depends(get_db
         upsert("demand_limit_kw", str(new_limit))
         upsert("limit_kw", str(new_limit))
 
-    new_tariff = payload.tariff_npr if payload.tariff_npr is not None else payload.tariff_npr_kwh
+    new_tariff = next(
+        (
+            t for t in (payload.tariff_npr, payload.tariff_npr_kwh, payload.tariff_npr_per_kwh)
+            if t is not None
+        ),
+        None,
+    )
     if new_tariff is not None:
         upsert("tariff_npr", str(new_tariff))
         upsert("tariff_npr_kwh", str(new_tariff))
 
-    if payload.auto_mode is not None:
-        upsert("auto_mode", "true" if payload.auto_mode else "false")
+    # The frontend sends mode ("AUTO" | "MANUAL"); auto_mode (bool) also works
+    new_auto = payload.auto_mode
+    if payload.mode is not None:
+        new_auto = payload.mode == "AUTO"
+    if new_auto is not None:
+        upsert("auto_mode", "true" if new_auto else "false")
 
-    audit = AuditLog(
+    db.flush()
+    limit_kw, tariff_npr, auto_mode = get_system_settings(db)
+    mode = "AUTO" if auto_mode else "MANUAL"
+
+    db.add(AuditLog(
         timestamp=datetime.utcnow(),
-        zone_name="System Settings",
+        actor="ADMIN",
         action="CONFIG_UPDATE",
-        reason=f"Limit: {new_limit or 41.0} kW | Tariff: Rs {new_tariff or 11.0}",
-        actor="Admin"
-    )
-    db.add(audit)
+        reason=f"Limit: {limit_kw} kW | Tariff: Rs {tariff_npr}/kWh | Mode: {mode}",
+    ))
     db.commit()
 
-    limit_kw, tariff_npr, auto_mode = get_system_settings(db)
     return {
         "limit_kw": limit_kw,
         "demand_limit_kw": limit_kw,
         "tariff_npr": tariff_npr,
         "tariff_npr_kwh": tariff_npr,
-        "auto_mode": auto_mode
+        "auto_mode": auto_mode,
+        "mode": mode,
     }
 
 
@@ -411,6 +432,7 @@ async def import_meter_csv(
             p = float(row.get("power", row.get("power_w", v * c)))
 
             reading = Reading(
+                device_id=row.get("device_id") or "csv-import",
                 timestamp=ts,
                 voltage=v,
                 current=c,
@@ -436,30 +458,34 @@ async def import_meter_csv(
 # ------------------------------------------------------------------
 @router.post("/alerts/test-anomaly")
 def trigger_test_anomaly(db: Session = Depends(get_db)):
-    fake_night_time = datetime.utcnow().replace(hour=2, minute=15, second=0)
+    now = datetime.utcnow()
+    fake_night_time = now.replace(hour=2, minute=15, second=0)
+    if fake_night_time > now:
+        fake_night_time -= timedelta(days=1)  # A future reading would replace the live one
 
     anomaly_reading = Reading(
+        device_id="demo-anomaly",
         timestamp=fake_night_time,
         voltage=228.4,
         current=96.5,
         power=22040.0,
+        scaled_kw=22.04,
         source="SIMULATED"
     )
     db.add(anomaly_reading)
 
     alert = Alert(
         timestamp=datetime.utcnow(),
+        alert_type="NIGHT_ANOMALY",
         severity="WARNING",
-        zone_name="Campus Canteen & Labs",
-        message="NIGHT_ANOMALY: High demand (22.04 kW) detected outside operational hours (00:00–05:00)."
+        message="NIGHT_ANOMALY (Campus Canteen & Labs): High demand (22.04 kW) detected outside operational hours (00:00–05:00)."
     )
     db.add(alert)
 
     audit = AuditLog(
         timestamp=datetime.utcnow(),
-        zone_name="Campus Canteen & Labs",
         action="FLAGGED",
-        reason="NIGHT_ANOMALY (Demo Trigger)",
+        reason="NIGHT_ANOMALY: Campus Canteen & Labs (Demo Trigger)",
         actor="System Anomaly Engine"
     )
     db.add(audit)
@@ -472,3 +498,18 @@ def trigger_test_anomaly(db: Session = Depends(get_db)):
         "demand_kw": 22.04,
         "message": "Demo night anomaly injected. Check UI AlertsPanel and AuditLogTable."
     }
+
+
+# ------------------------------------------------------------------
+# 6. PIR DEMO BUTTONS
+# ------------------------------------------------------------------
+@router.post("/demo/pir-motion")
+def demo_pir_motion(payload: PirDemoRequest):
+    """
+    motion_detected=false: report the room as empty, so the PIR rule turns the zone OFF
+    after the idle time. motion_detected=true: report motion once and use the real sensor again.
+    """
+    system_state["demo_room_empty"] = not payload.motion_detected
+    system_state["demo_motion_pulse"] = payload.motion_detected
+    system_state["motion_active"] = payload.motion_detected
+    return {"ok": True, "pir_active": payload.motion_detected}

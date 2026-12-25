@@ -1,6 +1,5 @@
 import datetime
-from typing import Any, Dict, List, Optional
-from typing import Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 DataSource = Literal["LIVE", "SIMULATED", "CSV_IMPORT"]
@@ -80,6 +79,10 @@ class ToggleZoneResponse(BaseModel):
     zone: ZoneOut
 
 
+class PirDemoRequest(BaseModel):
+    motion_detected: bool
+
+
 # --- Settings (Mini-Project 4) ---
 class SettingsResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True, extra="allow")
@@ -89,16 +92,19 @@ class SettingsResponse(BaseModel):
     tariff_npr: Optional[float] = None
     tariff_npr_kwh: Optional[float] = None
     auto_mode: bool
+    mode: Optional[SystemMode] = None
 
 
 class SettingsUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="allow")
 
-    limit_kw: Optional[float] = None
-    demand_limit_kw: Optional[float] = None
-    tariff_npr: Optional[float] = None
-    tariff_npr_kwh: Optional[float] = None
+    limit_kw: Optional[float] = Field(None, gt=0.0)
+    demand_limit_kw: Optional[float] = Field(None, gt=0.0)
+    tariff_npr: Optional[float] = Field(None, gt=0.0)
+    tariff_npr_kwh: Optional[float] = Field(None, gt=0.0)
+    tariff_npr_per_kwh: Optional[float] = Field(None, gt=0.0)
     auto_mode: Optional[bool] = None
+    mode: Optional[SystemMode] = None
 
 
 # --- Logs, Alerts, Forecast & Dashboard (Mini-Project 4) ---

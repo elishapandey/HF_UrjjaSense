@@ -1,6 +1,9 @@
 import { Download } from 'lucide-react';
 import { api } from '../api/client';
 
+// The backend sends true/false, the mock data sends 'ON'/'OFF'
+const stateLabel = (s) => (s === true ? 'ON' : s === false ? 'OFF' : s || null);
+
 export default function AuditLogTable({ logs }) {
   const handleExportCsv = () => {
     if (!api.isMock) {
@@ -63,7 +66,7 @@ export default function AuditLogTable({ logs }) {
                   <td className="py-2.5 pr-4 font-medium">{log.zone_name}</td>
                   <td
                     className={`py-2.5 pr-4 font-semibold ${
-                      log.new_state === 'ON' || log.action?.includes('ON') || log.action?.includes('RESTORE')
+                      stateLabel(log.new_state) === 'ON' || log.action?.includes('ON') || log.action?.includes('RESTORE')
                         ? 'text-emerald-500'
                         : 'text-red-500'
                     }`}
@@ -71,7 +74,9 @@ export default function AuditLogTable({ logs }) {
                     {log.action}
                   </td>
                   <td className="py-2.5 pr-4 font-mono text-[11px]">
-                    {log.previous_state && log.new_state ? `${log.previous_state} → ${log.new_state}` : '--'}
+                    {stateLabel(log.previous_state) && stateLabel(log.new_state)
+                      ? `${stateLabel(log.previous_state)} → ${stateLabel(log.new_state)}`
+                      : '--'}
                   </td>
                   <td className="py-2.5 pr-4 font-mono text-[11px]">{log.actor}</td>
                   <td className="py-2.5" style={{ color: 'var(--text-muted)' }}>

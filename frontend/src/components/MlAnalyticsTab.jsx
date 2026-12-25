@@ -249,7 +249,7 @@ export default function MlAnalyticsTab() {
               {modelDetails?.model_name || "RandomForestRegressor"}
             </span>
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-500/15 text-indigo-400 border border-indigo-500/30">
-              SIMULATED PROFILE: 56.9 kW
+              SIMULATED PROFILE: 38.2 kW
             </span>
           </div>
           <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>

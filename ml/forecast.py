@@ -60,7 +60,7 @@ class ForecastService:
             "peak_detected": peak_detected,
             "peak_hour": peak_hour,
             "peak_max_kw": round(peak_max_kw, 2),
-            "recommendation": "Pre-emptive AI Shedding: Cut Workshop (-11.5 kW) & Pumps (-9.0 kW)" if peak_detected else "Grid Optimal: All circuits operating within safety thresholds",
+            "recommendation": "Pre-emptive AI Shedding: Cut Computer Lab (-8.5 kW)" if peak_detected else "Grid Optimal: All circuits operating within safety thresholds",
             "forecast": forecast_points
         }
 

@@ -1,26 +1,14 @@
+import { isDeviceGroup } from './deviceGroups';
+
 export const INITIAL_ZONES = [
-  { id: 1, name: 'Server & Security', priority: 'CRITICAL', rated_kw: 5.0, relay_pin: 13, is_on: true, requested_on: null, auto_shed: false, pir_active: null, last_updated: new Date().toISOString() },
-  { id: 2, name: 'Computer Lab', priority: 'FLEXIBLE', rated_kw: 8.5, relay_pin: 26, is_on: true, requested_on: null, auto_shed: false, pir_active: null, last_updated: new Date().toISOString() },
-  { id: 3, name: 'Hostel', priority: 'CRITICAL', rated_kw: 6.0, relay_pin: 16, is_on: true, requested_on: null, auto_shed: false, pir_active: null, last_updated: new Date().toISOString() },
-  { id: 4, name: 'Classroom', priority: 'FLEXIBLE', rated_kw: 5.4, relay_pin: 27, is_on: true, requested_on: null, auto_shed: false, pir_active: true, pir_idle_seconds: 0, last_updated: new Date().toISOString() },
-  {
-    id: 5,
-    name: 'Admin & Offices',
-    priority: 'FLEXIBLE',
-    rated_kw: 5.0,
-    relay_pin: 18,
-    is_on: true,
-    requested_on: null,
-    auto_shed: false,
-    pir_active: null,
-    last_updated: new Date().toISOString(),
-    sub_zones: [
-      { id: 'admin_bulb', name: 'Bulb / Lights', type: 'bulb', rated_kw: 0.2, is_on: true },
-      { id: 'admin_fan', name: 'Ceiling Fan', type: 'fan', rated_kw: 0.3, is_on: true },
-      { id: 'admin_tv', name: 'Smart TV', type: 'tv', rated_kw: 0.5, is_on: false },
-      { id: 'admin_ac', name: 'Air Conditioner (AC)', type: 'ac', rated_kw: 4.0, is_on: false },
-    ],
-  },
+  { id: 1, name: 'Security & Server Room', priority: 'CRITICAL', rated_kw: 5.0, relay_pin: 13, is_on: true, requested_on: null, auto_shed: false, pir_active: null, last_updated: new Date().toISOString() },
+  { id: 2, name: 'Fans (15 units)', priority: 'FLEXIBLE', rated_kw: 1.2, relay_pin: 33, is_on: false, requested_on: null, auto_shed: false, pir_active: null, last_updated: new Date().toISOString() },
+  { id: 3, name: 'Bulbs (50 units, PIR)', priority: 'FLEXIBLE', rated_kw: 1.0, relay_pin: 18, is_on: true, requested_on: null, auto_shed: false, pir_active: true, pir_idle_seconds: 0, last_updated: new Date().toISOString() },
+  { id: 4, name: 'Computer Lab', priority: 'FLEXIBLE', rated_kw: 8.5, relay_pin: 25, is_on: true, requested_on: null, auto_shed: false, pir_active: null, last_updated: new Date().toISOString() },
+  { id: 5, name: 'TVs (8 units)', priority: 'FLEXIBLE', rated_kw: 1.0, relay_pin: 19, is_on: false, requested_on: null, auto_shed: false, pir_active: null, last_updated: new Date().toISOString() },
+  { id: 6, name: 'Campus Canteen', priority: 'FLEXIBLE', rated_kw: 6.5, relay_pin: 27, is_on: true, requested_on: null, auto_shed: false, pir_active: null, last_updated: new Date().toISOString() },
+  { id: 7, name: 'Admin & Offices', priority: 'FLEXIBLE', rated_kw: 5.0, relay_pin: 26, is_on: true, requested_on: null, auto_shed: false, pir_active: null, last_updated: new Date().toISOString() },
+  { id: 8, name: 'ACs (5 units)', priority: 'CRITICAL', rated_kw: 10.0, relay_pin: 32, is_on: false, requested_on: null, auto_shed: false, pir_active: null, last_updated: new Date().toISOString() },
 ];
 
 export const MOCK_FORECAST = [
@@ -68,10 +56,10 @@ const mockState = {
     },
     {
       id: 2,
-      zone_id: 5,
+      zone_id: 4,
       alert_type: 'AUTO_SHED',
       severity: 'WARNING',
-      message: 'Mechanical Workshop (11.5 kW) auto-shed when demand exceeded 85% limit (34.85 kW)',
+      message: 'Computer Lab (8.5 kW) auto-shed when demand exceeded 85% limit (34.85 kW)',
       is_resolved: false,
       timestamp: new Date(Date.now() - 1000 * 60 * 5).toISOString(),
     },
@@ -80,7 +68,7 @@ const mockState = {
     {
       id: 102,
       timestamp: new Date(Date.now() - 1000 * 60 * 5).toISOString(),
-      zone_name: 'Mechanical Workshop',
+      zone_name: 'Computer Lab',
       action: 'AUTO_SHED',
       actor: 'AUTO_SHED',
       previous_state: 'ON',
@@ -90,7 +78,7 @@ const mockState = {
     {
       id: 101,
       timestamp: new Date(Date.now() - 1000 * 60 * 12).toISOString(),
-      zone_name: 'Classroom Block A (PIR)',
+      zone_name: 'Bulbs (50 units, PIR)',
       action: 'PIR_RESTORE',
       actor: 'PIR',
       previous_state: 'OFF',
@@ -200,7 +188,7 @@ export function getMockDashboard() {
 export function mockToggleZone(zoneId, targetState) {
   const zone = mockState.zones.find((z) => z.id === zoneId);
   if (!zone) throw new Error('Zone not found');
-  if (zone.priority === 'CRITICAL' && targetState === false) {
+  if (zone.priority === 'CRITICAL' && !isDeviceGroup(zone) && targetState === false) {
     throw new Error('CRITICAL zone cannot be shed/turned OFF');
   }
 
@@ -301,10 +289,10 @@ export function mockTogglePirMotion(hasMotion) {
 
     mockState.alerts.unshift({
       id: Date.now(),
-      zone_id: 3,
+      zone_id: z3.id,
       alert_type: 'PIR_IDLE_SHUTOFF',
       severity: 'INFO',
-      message: 'Classroom Block A (Zone 3) auto-shut OFF after 15s with no detected motion.',
+      message: 'Bulbs auto-shut OFF after 15s with no detected motion.',
       is_resolved: true,
       timestamp: new Date().toISOString(),
     });
@@ -333,37 +321,9 @@ export function mockTogglePirMotion(hasMotion) {
       actor: 'PIR',
       previous_state: 'OFF',
       new_state: 'ON',
-      reason: 'Motion detected on GPIO 27 (HC-SR501)',
+      reason: 'Motion detected on GPIO 35 (HC-SR501)',
     });
   }
 
   return { ok: true, pir_active: hasMotion };
-}
-
-
-export function mockToggleSubZone(zoneId, subZoneId, targetState) {
-  const zone = mockState.zones.find((z) => z.id === zoneId);
-  if (!zone || !zone.sub_zones) return { ok: false };
-
-  const sub = zone.sub_zones.find((s) => s.id === subZoneId);
-  if (!sub) return { ok: false };
-
-  sub.is_on = targetState;
-
-  // If any sub-zone is on, admin zone is considered on
-  zone.is_on = zone.sub_zones.some((s) => s.is_on);
-  zone.last_updated = new Date().toISOString();
-
-  mockState.audit_logs.unshift({
-    id: Date.now(),
-    timestamp: new Date().toISOString(),
-    zone_name: `${zone.name} → ${sub.name}`,
-    action: targetState ? 'MANUAL_ON' : 'MANUAL_OFF',
-    actor: 'ADMIN',
-    previous_state: targetState ? 'OFF' : 'ON',
-    new_state: targetState ? 'ON' : 'OFF',
-    reason: `Direct appliance switch in ${zone.name}`,
-  });
-
-  return { ok: true, sub };
 }

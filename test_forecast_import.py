@@ -18,7 +18,7 @@ if __name__ == "__main__":
     print("   FORECAST SERVICE TEST      ")
     print("==============================")
     print(f"Test Latency     : {res['latency_ms']} ms (Requirement < 200 ms)")
-    print(f"Target Met (<200ms): {res['target_met']}")
+    print(f"Target Met (<200ms): {res['latency_ms'] < 200}")
     print(f"Peak Detected    : {res['peak_detected']} ({res['peak_hour']})")
     print(f"Sample Forecast  : {res['forecast'][0]}")
     print("==============================")
