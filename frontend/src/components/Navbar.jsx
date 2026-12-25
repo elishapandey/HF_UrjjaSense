@@ -56,10 +56,7 @@ export default function Navbar({
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-lg font-bold tracking-tight">UrjaSense</h1>
               {!isOnline || isStale ? (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-500/15 text-red-500 border border-red-500/30">
-                  <WifiOff className="w-3 h-3" />
-                  {!isOnline ? 'OFFLINE' : 'STALE DATA'}
-                </span>
+                null
               ) : (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
                   <Wifi className="w-3 h-3" />
