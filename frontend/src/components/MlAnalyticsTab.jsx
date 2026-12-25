@@ -130,6 +130,7 @@ export default function MlAnalyticsTab() {
   const [metrics, setMetrics] = useState({ mae: null, rmse: null, mape: null });
   const [modelDetails, setModelDetails] = useState(null);
   const [anomalyResult, setAnomalyResult] = useState(null);
+  const [neaProjection, setNeaProjection] = useState(null);
   const [anomalyLoading, setAnomalyLoading] = useState(false);
   const [lastRefreshed, setLastRefreshed] = useState(null);
   const [isOffline, setIsOffline] = useState(false);
@@ -154,6 +155,7 @@ export default function MlAnalyticsTab() {
     }
 
     if (!payload) payload = MOCK_FALLBACK_PAYLOAD;
+    setNeaProjection(payload.monthly_nea || null);
 
     const points = (payload.forecast || []).map((p, idx) => {
       const kw = Number(p.predicted_kw);
@@ -528,9 +530,66 @@ export default function MlAnalyticsTab() {
             style={{ backgroundColor: "var(--accent)" }}
           >
             {anomalyLoading ? "Running Anomaly Check..." : "Run 02:00 AM Anomaly Check"}
-          </button>
+                    </button>
         </div>
       </div>
+
+      {/* NEA Monthly Electricity Bill & AI Savings Projection */}
+      {neaProjection && (
+        <div
+          className="rounded-xl p-5 border shadow-sm mt-6"
+          style={{ backgroundColor: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 className="text-sm font-bold">NEA Monthly Electricity Cost Forecast (30-Day ML Projection)</h3>
+              <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
+                Two-part NEA Commercial Tariff: Rs {neaProjection.tariff_npr_per_kwh}/kWh Energy + Rs {neaProjection.demand_rate_npr_per_kva}/kVA Demand Charge (@ {neaProjection.power_factor} PF)
+              </p>
+            </div>
+            <span
+              className="px-2.5 py-1 rounded-full text-[11px] font-bold text-emerald-500 border border-emerald-500/30"
+              style={{ backgroundColor: "rgba(16, 185, 129, 0.12)" }}
+            >
+              AI SAVES NPR {Number(neaProjection.monthly_savings_npr || 0).toLocaleString()}/MO
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="p-3.5 rounded-xl border" style={{ backgroundColor: "var(--bg-app)", borderColor: "var(--border-subtle)" }}>
+              <p className="text-[11px] font-semibold uppercase" style={{ color: "var(--text-muted)" }}>30-Day Projected Energy</p>
+              <p className="text-lg font-bold mt-1">{Number(neaProjection.managed_monthly_kwh || 0).toLocaleString()} kWh</p>
+              <p className="text-[11px] mt-1" style={{ color: "var(--text-muted)" }}>
+                Peak shaved: {neaProjection.unmanaged_peak_kw} &rarr; {neaProjection.managed_peak_kw} kW
+              </p>
+            </div>
+
+            <div className="p-3.5 rounded-xl border" style={{ backgroundColor: "var(--bg-app)", borderColor: "var(--border-subtle)" }}>
+              <p className="text-[11px] font-semibold uppercase" style={{ color: "var(--text-muted)" }}>NEA Energy Charge</p>
+              <p className="text-lg font-bold mt-1">NPR {Number(neaProjection.energy_charge_npr || 0).toLocaleString()}</p>
+              <p className="text-[11px] mt-1" style={{ color: "var(--text-muted)" }}>@ Rs {neaProjection.tariff_npr_per_kwh} / kWh</p>
+            </div>
+
+            <div className="p-3.5 rounded-xl border" style={{ backgroundColor: "var(--bg-app)", borderColor: "var(--border-subtle)" }}>
+              <p className="text-[11px] font-semibold uppercase" style={{ color: "var(--text-muted)" }}>NEA Demand Charge</p>
+              <p className="text-lg font-bold mt-1">NPR {Number(neaProjection.managed_demand_charge_npr || 0).toLocaleString()}</p>
+              <p className="text-[11px] mt-1" style={{ color: "var(--text-muted)" }}>
+                Without AI: NPR {Number(neaProjection.unmanaged_demand_charge_npr || 0).toLocaleString()}
+              </p>
+            </div>
+
+            <div className="p-3.5 rounded-xl border border-indigo-500/30" style={{ backgroundColor: "var(--accent-soft)" }}>
+              <p className="text-[11px] font-semibold uppercase" style={{ color: "var(--accent-soft-text)" }}>Total Projected NEA Bill</p>
+              <p className="text-lg font-bold mt-1" style={{ color: "var(--accent)" }}>
+                NPR {Number(neaProjection.managed_total_bill_npr || 0).toLocaleString()}
+              </p>
+              <p className="text-[11px] mt-1" style={{ color: "var(--text-muted)" }}>
+                Unmanaged: NPR {Number(neaProjection.unmanaged_total_bill_npr || 0).toLocaleString()}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
