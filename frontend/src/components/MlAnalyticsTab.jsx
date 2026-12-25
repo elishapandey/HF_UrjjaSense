@@ -18,12 +18,26 @@ const NIGHT_BASELINE_KW = 11.5;
 const TARIFF_NPR_PER_KWH = 11.0;
 
 const FEATURE_LABELS = {
+  smooth_lag_24h: "Smoothed Yesterday Load",
+  same_hour_avg_7d: "7-Day Same-Hour Average",
+  same_hour_avg_14d: "14-Day Same-Hour Average",
+  prev_24h_mean: "Previous 24h Mean Load",
+  prev_24h_max: "Previous 24h Peak Load",
+  prev_24h_min: "Previous 24h Base Load",
+  hour_sin_1: "Diurnal Cycle (24h Sin)",
+  hour_cos_1: "Diurnal Cycle (24h Cos)",
+  hour_sin_2: "Harmonic Cycle (12h Sin)",
+  hour_cos_2: "Harmonic Cycle (12h Cos)",
+  hour_sin_3: "Harmonic Cycle (8h Sin)",
+  hour_cos_3: "Harmonic Cycle (8h Cos)",
+  dow_sin: "Weekly Cycle (Sin)",
+  dow_cos: "Weekly Cycle (Cos)",
+  is_weekend: "Weekend Pattern",
   lag_1h: "Previous Hour Load (lag_1h)",
   hour: "Time of Day (hour)",
   rolling_3h_mean: "3-Hour Rolling Average",
   lag_24h: "Same Hour Yesterday (lag_24h)",
   day_of_week: "Day of Week",
-  is_weekend: "Is Weekend",
 };
 
 // Fallback baseline data when backend endpoint is not mounted yet
@@ -206,9 +220,11 @@ export default function MlAnalyticsTab() {
     }
   };
 
-  const featureEntries = Object.entries(modelDetails?.feature_importances || {}).sort(
-    (a, b) => b[1] - a[1]
-  );
+  const rawFi = modelDetails?.feature_importances;
+  const featureEntries = (Array.isArray(rawFi)
+    ? rawFi.map((item) => [item.feature, Number(item.importance_pct ?? 0) / 100])
+    : Object.entries(rawFi || {})
+  ).sort((a, b) => Number(b[1]) - Number(a[1]));
 
   return (
     <div className="space-y-6">
@@ -365,7 +381,7 @@ export default function MlAnalyticsTab() {
           <div className="flex items-center gap-3 text-xs font-semibold">
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: "var(--accent)" }} />
-              RF Prediction
+              Predicted Demand (kW)
             </span>
             <span className="inline-flex items-center gap-1.5 text-red-500">
               <span className="w-2.5 h-0.5 bg-red-500" />
@@ -436,7 +452,7 @@ export default function MlAnalyticsTab() {
           className="rounded-xl p-5 border shadow-sm"
           style={{ backgroundColor: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
         >
-          <h3 className="text-sm font-bold">Random Forest Feature Weights</h3>
+          <h3 className="text-sm font-bold">Model Feature Drivers</h3>
           <p className="text-xs mt-0.5 mb-4" style={{ color: "var(--text-muted)" }}>
             Normalized contribution of each time-series input feature
           </p>

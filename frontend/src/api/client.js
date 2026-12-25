@@ -13,7 +13,7 @@ import {
 const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
 
-const http = axios.create({ baseURL: BASE_URL, timeout: 4000 });
+const http = axios.create({ baseURL: BASE_URL, timeout: 15000 });
 
 export const api = {
   isMock: USE_MOCK,
