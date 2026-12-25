@@ -1,7 +1,6 @@
-﻿import json
+import json
 import os
 import time
-import warnings
 from datetime import datetime, timedelta
 from typing import List, Optional
 
@@ -13,7 +12,7 @@ CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.dirname(CURRENT_DIR)))
 MODEL_PATH = os.path.join(ROOT_DIR, "ml", "best_model.pkl")
 METRICS_PATH = os.path.join(ROOT_DIR, "ml", "model_metrics.json")
-SEED_CSV_PATH = os.path.join(ROOT_DIR, "ml", "synthetic_campus_readings.csv")
+CAMPUS_CSV_PATH = os.path.join(ROOT_DIR, "ml", "smartgrid_campus_readings.csv")
 
 SAFE_LIMIT_KW = 34.85
 NIGHT_START_HOUR = 0
@@ -21,13 +20,6 @@ NIGHT_END_HOUR = 5
 NIGHT_MULTIPLIER = 1.4
 NIGHT_HARD_CAP_KW = 20.0
 DEFAULT_NIGHT_BASELINE_KW = 11.5
-
-DEFAULT_HOURLY_PROFILE = {
-    0: 11.5, 1: 11.2, 2: 11.0, 3: 11.0, 4: 11.3, 5: 12.0,
-    6: 21.0, 7: 22.0, 8: 23.5, 9: 30.5, 10: 32.0, 11: 32.5,
-    12: 31.0, 13: 25.0, 14: 25.0, 15: 25.5, 16: 33.0, 17: 33.5,
-    18: 33.0, 19: 39.5, 20: 39.5, 21: 38.5, 22: 16.5, 23: 15.5,
-}
 
 
 def _load_metrics() -> dict:
@@ -38,7 +30,7 @@ def _load_metrics() -> dict:
             "mae": raw.get("mae"),
             "rmse": raw.get("rmse"),
             "mape": raw.get("mape"),
-            "model_name": raw.get("model_name", "RandomForestRegressor"),
+            "model_name": raw.get("model_name", "HistGradientBoosting (24h Smooth)"),
             "comparison": raw.get("comparison", []),
         }
     return {
@@ -50,7 +42,7 @@ def _load_metrics() -> dict:
     }
 
 
-def _safe_float(value: Optional[float], fallback: float = 20.0) -> float:
+def _safe_float(value: Optional[float], fallback: float = 28.0) -> float:
     if value is None:
         return fallback
     try:
@@ -62,25 +54,43 @@ def _safe_float(value: Optional[float], fallback: float = 20.0) -> float:
         return fallback
 
 
-def _build_default_24h_history(base_dt: datetime) -> List[float]:
-    return [DEFAULT_HOURLY_PROFILE[(base_dt - timedelta(hours=i)).hour] for i in range(23, -1, -1)]
+def _load_active_campus_series() -> Optional[pd.DataFrame]:
+    if not os.path.exists(CAMPUS_CSV_PATH):
+        return None
+    raw = pd.read_csv(CAMPUS_CSV_PATH)
+    raw["timestamp"] = pd.to_datetime(raw["timestamp"])
+    hourly = (
+        raw.groupby("timestamp")["power"]
+        .sum()
+        .reset_index()
+        .rename(columns={"power": "total_kw"})
+        .sort_values("timestamp")
+        .reset_index(drop=True)
+    )
+    active = hourly[hourly["timestamp"] < pd.Timestamp("2017-12-16 00:00:00")]
+    return active if len(active) >= 360 else hourly
 
 
 class ForecastService:
     def __init__(self) -> None:
         self.model = joblib.load(MODEL_PATH) if os.path.exists(MODEL_PATH) else None
         self.metrics_info = _load_metrics()
-        self.model_name = self.metrics_info.get("model_name", "RandomForestRegressor")
-        # Strip feature_names_in_ check only via fast tree inference fallback
-        self._estimators = getattr(self.model, "estimators_", None)
+        self.model_name = self.metrics_info.get("model_name", "HistGradientBoosting (24h Smooth)")
+        self.campus_hourly = _load_active_campus_series()
 
-    def _fast_predict_one(self, row: np.ndarray) -> float:
-        # Fast direct tree average skips sklearn DataFrame validation overhead
-        if self._estimators:
-            return float(np.mean([tree.tree_.predict(row)[0, 0] for tree in self._estimators]))
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            return float(self.model.predict(row)[0])
+    def _get_336h_history(self, base_dt: datetime) -> List[float]:
+        if self.campus_hourly is not None and len(self.campus_hourly) >= 336:
+            matches = self.campus_hourly[
+                (self.campus_hourly["timestamp"].dt.day_of_week == base_dt.weekday())
+                & (self.campus_hourly["timestamp"].dt.hour == base_dt.hour)
+                & (self.campus_hourly.index >= 335)
+            ]
+            if not matches.empty:
+                end_idx = int(matches.index[-1])
+                return self.campus_hourly.iloc[end_idx - 335 : end_idx + 1]["total_kw"].tolist()
+            return self.campus_hourly.tail(336)["total_kw"].tolist()
+
+        return [28.0 + 7.0 * np.sin(2 * np.pi * ((base_dt - timedelta(hours=i)).hour - 7) / 24.0) for i in range(335, -1, -1)]
 
     def get_24h_forecast(
         self,
@@ -100,34 +110,54 @@ class ForecastService:
             }
 
         base_dt = (start_time or datetime.now()).replace(minute=0, second=0, microsecond=0)
+        history = self._get_336h_history(base_dt)
 
-        if recent_history_kw and len(recent_history_kw) >= 24:
-            history = [_safe_float(v, DEFAULT_HOURLY_PROFILE[base_dt.hour]) for v in recent_history_kw[-24:]]
-        else:
-            history = _build_default_24h_history(base_dt)
-            if recent_history_kw:
-                tail = [_safe_float(v, history[-1]) for v in recent_history_kw]
-                history = (history + tail)[-24:]
-            elif current_power_kw is not None:
-                history[-1] = _safe_float(current_power_kw, history[-1])
+        if recent_history_kw:
+            cleaned = [_safe_float(v, history[-1]) for v in recent_history_kw]
+            history = (history + cleaned)[-336:]
+        elif current_power_kw is not None:
+            history[-1] = _safe_float(current_power_kw, history[-1])
+
+        n_hist = len(history)
+        X_batch = np.empty((24, 15), dtype=np.float64)
+        fut_times = []
+
+        for idx, h in enumerate(range(1, 25)):
+            fut_dt = base_dt + timedelta(hours=h)
+            fut_times.append(fut_dt)
+
+            end_pos = n_hist + h - 24
+            win_24 = history[end_pos - 24 : end_pos]
+
+            X_batch[idx, 0] = np.sin(2 * np.pi * 1 * fut_dt.hour / 24.0)
+            X_batch[idx, 1] = np.cos(2 * np.pi * 1 * fut_dt.hour / 24.0)
+            X_batch[idx, 2] = np.sin(2 * np.pi * 2 * fut_dt.hour / 24.0)
+            X_batch[idx, 3] = np.cos(2 * np.pi * 2 * fut_dt.hour / 24.0)
+            X_batch[idx, 4] = np.sin(2 * np.pi * 3 * fut_dt.hour / 24.0)
+            X_batch[idx, 5] = np.cos(2 * np.pi * 3 * fut_dt.hour / 24.0)
+            X_batch[idx, 6] = np.sin(2 * np.pi * fut_dt.weekday() / 7.0)
+            X_batch[idx, 7] = np.cos(2 * np.pi * fut_dt.weekday() / 7.0)
+            X_batch[idx, 8] = 1.0 if fut_dt.weekday() >= 5 else 0.0
+            X_batch[idx, 9] = (
+                0.5 * history[end_pos - 1]
+                + 0.3 * history[end_pos - 2]
+                + 0.2 * history[end_pos - 3]
+            )
+            X_batch[idx, 10] = float(np.mean([history[end_pos - 1 - 24 * d] for d in range(7)]))
+            X_batch[idx, 11] = float(np.mean([history[end_pos - 1 - 24 * d] for d in range(14)]))
+            X_batch[idx, 12] = float(np.mean(win_24))
+            X_batch[idx, 13] = float(np.max(win_24))
+            X_batch[idx, 14] = float(np.min(win_24))
+
+        raw_preds = self.model.predict(X_batch)
+        smooth_preds = pd.Series(raw_preds).rolling(window=3, min_periods=1, center=True).mean().values
 
         forecast_points = []
         peak_detected = False
         peak_hour = None
-        row = np.empty((1, 6), dtype=np.float32)
 
-        for h in range(1, 25):
-            fut_dt = base_dt + timedelta(hours=h)
-            row[0, 0] = fut_dt.hour
-            row[0, 1] = fut_dt.weekday()
-            row[0, 2] = 1.0 if fut_dt.weekday() >= 5 else 0.0
-            row[0, 3] = history[-1]
-            row[0, 4] = history[-24]
-            row[0, 5] = (history[-1] + history[-2] + history[-3]) / 3.0
-
-            pred_kw = round(max(0.0, min(56.9, self._fast_predict_one(row))), 2)
-            history.append(pred_kw)
-
+        for fut_dt, p in zip(fut_times, smooth_preds):
+            pred_kw = round(float(max(0.0, min(56.9, p))), 2)
             if pred_kw > SAFE_LIMIT_KW and not peak_detected:
                 peak_detected = True
                 peak_hour = fut_dt.strftime("%I:00 %p")

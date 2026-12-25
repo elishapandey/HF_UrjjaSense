@@ -1,12 +1,26 @@
 export const INITIAL_ZONES = [
   { id: 1, name: 'Server & Security', priority: 'CRITICAL', rated_kw: 5.0, relay_pin: 13, is_on: true, requested_on: null, auto_shed: false, pir_active: null, last_updated: new Date().toISOString() },
-  { id: 2, name: 'Hostel Essentials', priority: 'CRITICAL', rated_kw: 6.0, relay_pin: 16, is_on: true, requested_on: null, auto_shed: false, pir_active: null, last_updated: new Date().toISOString() },
-  { id: 3, name: 'Classroom Block A (PIR)', priority: 'FLEXIBLE', rated_kw: 5.4, relay_pin: 27, is_on: true, requested_on: null, auto_shed: false, pir_active: true, pir_idle_seconds: 0, last_updated: new Date().toISOString() },
-  { id: 4, name: 'Computer Lab', priority: 'FLEXIBLE', rated_kw: 8.5, relay_pin: 26, is_on: true, requested_on: null, auto_shed: false, pir_active: null, last_updated: new Date().toISOString() },
-  { id: 5, name: 'Mechanical Workshop', priority: 'FLEXIBLE', rated_kw: 11.5, relay_pin: 25, is_on: false, requested_on: null, auto_shed: true, pir_active: null, last_updated: new Date().toISOString() },
-  { id: 6, name: 'Campus Canteen', priority: 'FLEXIBLE', rated_kw: 6.5, relay_pin: 33, is_on: true, requested_on: null, auto_shed: false, pir_active: null, last_updated: new Date().toISOString() },
-  { id: 7, name: 'Admin & Offices', priority: 'FLEXIBLE', rated_kw: 5.0, relay_pin: 18, is_on: false, requested_on: null, auto_shed: false, pir_active: null, last_updated: new Date().toISOString() },
-  { id: 8, name: 'Hostel Water Pumps', priority: 'FLEXIBLE', rated_kw: 9.0, relay_pin: 19, is_on: false, requested_on: null, auto_shed: false, pir_active: null, last_updated: new Date().toISOString() },
+  { id: 2, name: 'Computer Lab', priority: 'FLEXIBLE', rated_kw: 8.5, relay_pin: 26, is_on: true, requested_on: null, auto_shed: false, pir_active: null, last_updated: new Date().toISOString() },
+  { id: 3, name: 'Hostel', priority: 'CRITICAL', rated_kw: 6.0, relay_pin: 16, is_on: true, requested_on: null, auto_shed: false, pir_active: null, last_updated: new Date().toISOString() },
+  { id: 4, name: 'Classroom', priority: 'FLEXIBLE', rated_kw: 5.4, relay_pin: 27, is_on: true, requested_on: null, auto_shed: false, pir_active: true, pir_idle_seconds: 0, last_updated: new Date().toISOString() },
+  {
+    id: 5,
+    name: 'Admin & Offices',
+    priority: 'FLEXIBLE',
+    rated_kw: 5.0,
+    relay_pin: 18,
+    is_on: true,
+    requested_on: null,
+    auto_shed: false,
+    pir_active: null,
+    last_updated: new Date().toISOString(),
+    sub_zones: [
+      { id: 'admin_bulb', name: 'Bulb / Lights', type: 'bulb', rated_kw: 0.2, is_on: true },
+      { id: 'admin_fan', name: 'Ceiling Fan', type: 'fan', rated_kw: 0.3, is_on: true },
+      { id: 'admin_tv', name: 'Smart TV', type: 'tv', rated_kw: 0.5, is_on: false },
+      { id: 'admin_ac', name: 'Air Conditioner (AC)', type: 'ac', rated_kw: 4.0, is_on: false },
+    ],
+  },
 ];
 
 export const MOCK_FORECAST = [
@@ -271,4 +285,85 @@ export function mockTriggerNightAnomaly() {
     timestamp: new Date().toISOString(),
   });
   return { ok: true };
+}
+
+export function mockTogglePirMotion(hasMotion) {
+  const z3 = mockState.zones.find((z) => z.id === 3);
+  if (!z3) return { ok: false };
+
+  z3.pir_active = hasMotion;
+
+  if (!hasMotion) {
+    z3.pir_idle_seconds = 15;
+    z3.is_on = false;
+    z3.requested_on = null;
+    z3.last_updated = new Date().toISOString();
+
+    mockState.alerts.unshift({
+      id: Date.now(),
+      zone_id: 3,
+      alert_type: 'PIR_IDLE_SHUTOFF',
+      severity: 'INFO',
+      message: 'Classroom Block A (Zone 3) auto-shut OFF after 15s with no detected motion.',
+      is_resolved: true,
+      timestamp: new Date().toISOString(),
+    });
+
+    mockState.audit_logs.unshift({
+      id: Date.now() + 3,
+      timestamp: new Date().toISOString(),
+      zone_name: z3.name,
+      action: 'AUTO_OFF',
+      actor: 'PIR',
+      previous_state: 'ON',
+      new_state: 'OFF',
+      reason: 'No Occupancy Detected (PIR 15s timeout)',
+    });
+  } else {
+    z3.pir_idle_seconds = 0;
+    z3.is_on = true;
+    z3.requested_on = null;
+    z3.last_updated = new Date().toISOString();
+
+    mockState.audit_logs.unshift({
+      id: Date.now() + 3,
+      timestamp: new Date().toISOString(),
+      zone_name: z3.name,
+      action: 'AUTO_ON',
+      actor: 'PIR',
+      previous_state: 'OFF',
+      new_state: 'ON',
+      reason: 'Motion detected on GPIO 27 (HC-SR501)',
+    });
+  }
+
+  return { ok: true, pir_active: hasMotion };
+}
+
+
+export function mockToggleSubZone(zoneId, subZoneId, targetState) {
+  const zone = mockState.zones.find((z) => z.id === zoneId);
+  if (!zone || !zone.sub_zones) return { ok: false };
+
+  const sub = zone.sub_zones.find((s) => s.id === subZoneId);
+  if (!sub) return { ok: false };
+
+  sub.is_on = targetState;
+
+  // If any sub-zone is on, admin zone is considered on
+  zone.is_on = zone.sub_zones.some((s) => s.is_on);
+  zone.last_updated = new Date().toISOString();
+
+  mockState.audit_logs.unshift({
+    id: Date.now(),
+    timestamp: new Date().toISOString(),
+    zone_name: `${zone.name} → ${sub.name}`,
+    action: targetState ? 'MANUAL_ON' : 'MANUAL_OFF',
+    actor: 'ADMIN',
+    previous_state: targetState ? 'OFF' : 'ON',
+    new_state: targetState ? 'ON' : 'OFF',
+    reason: `Direct appliance switch in ${zone.name}`,
+  });
+
+  return { ok: true, sub };
 }
