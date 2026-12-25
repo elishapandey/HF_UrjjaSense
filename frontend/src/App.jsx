@@ -1,13 +1,20 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import DashboardPage from './pages/DashboardPage';
+import DashboardLayout from './layouts/DashboardLayout';
+import OverviewPage from './pages/OverviewPage';
+import ZonesPage from './pages/ZonesPage';
+import MlPage from './pages/MlPage';
 
 export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        {/* Home page & Login page will plug in here later */}
+        <Route element={<DashboardLayout />}>
+          <Route path="/dashboard" element={<OverviewPage />} />
+          <Route path="/zones" element={<ZonesPage />} />
+          <Route path="/ml" element={<MlPage />} />
+        </Route>
+
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
-        <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
     </BrowserRouter>
