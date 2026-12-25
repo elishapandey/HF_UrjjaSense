@@ -20,28 +20,22 @@ import ZoneGrid from '../components/ZoneGrid';
 import { api } from '../api/client';
 
 export default function ZonesPage() {
-  const { data, handleToggleZone, onOpenAddZone } = useOutletContext();
-  const [filter, setFilter] = useState('ALL'); // 'ALL' | 'CRITICAL' | 'FLEXIBLE' | 'SHED'
+  const { data, handleToggleZone, onOpenAddZone, canControl = false } = useOutletContext();
+  const [filter, setFilter] = useState('ALL');
   const [pirLoading, setPirLoading] = useState(false);
   const [showAdminSubZones, setShowAdminSubZones] = useState(false);
   const [subLoadingId, setSubLoadingId] = useState(null);
 
   const zones = data.zones || [];
 
-  // Separate Admin & Offices from the 4 primary grid zones
-  const adminZone = zones.find((z) =>
-    z.name.toLowerCase().includes('admin')
-  );
-
-  // The 4 main grid zones: Server & Security, Computer Lab, Hostel, Classroom
-  const gridZones = zones.filter(
-    (z) => !z.name.toLowerCase().includes('admin')
-  );
+  const adminZone = zones.find((z) => z.name.toLowerCase().includes('admin'));
+  const gridZones = zones.filter((z) => !z.name.toLowerCase().includes('admin'));
 
   const z3 = zones.find((z) => z.id === 3 || z.name.toLowerCase().includes('classroom'));
   const isMotionActive = z3?.pir_active !== false;
 
   const handlePirDemoToggle = async (targetMotion) => {
+    if (!canControl) return;
     setPirLoading(true);
     try {
       await api.togglePirMotion(targetMotion);
@@ -51,7 +45,7 @@ export default function ZonesPage() {
   };
 
   const handleSubZoneToggle = async (subZoneId, targetState) => {
-    if (!adminZone) return;
+    if (!adminZone || !canControl) return;
     setSubLoadingId(subZoneId);
     try {
       await api.toggleSubZone(adminZone.id, subZoneId, targetState);
@@ -111,12 +105,11 @@ export default function ZonesPage() {
         </div>
       </div>
 
-      {/* Control Toolbar: Admin & Offices on the LEFT, Filters + Add Zone on the RIGHT */}
+      {/* Control Toolbar: Admin & Offices on LEFT, Filters + Add Zone on RIGHT */}
       <div
         className="rounded-xl p-4 border shadow-sm flex flex-wrap items-center justify-between gap-4"
         style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}
       >
-        {/* LEFT SIDE: Clickable Admin & Offices Zone Component */}
         {adminZone ? (
           <div className="flex items-center gap-2 flex-wrap">
             <div
@@ -146,7 +139,9 @@ export default function ZonesPage() {
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 text-[11px] mt-0.5">
-                  <span className="text-xs" style={{ color: 'var(--text-muted)' }}>GPIO {adminZone.relay_pin}</span>
+                  <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    GPIO {adminZone.relay_pin}
+                  </span>
                   <span>•</span>
                   {isAdminPending ? (
                     <span className="inline-flex items-center gap-1 text-amber-500 font-semibold">
@@ -169,27 +164,30 @@ export default function ZonesPage() {
               </div>
             </div>
 
-            {/* Master Toggle for Admin Zone */}
             <button
-              disabled={isAdminPending}
+              disabled={isAdminPending || !canControl}
+              title={!canControl ? 'Admin or Super Admin required' : undefined}
               onClick={() => handleToggleZone(adminZone.id, !adminZone.is_on)}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
               style={
-                isAdminPending
+                !canControl
+                  ? { backgroundColor: 'var(--bg-app)', color: 'var(--text-muted)', border: '1px solid var(--border-subtle)' }
+                  : isAdminPending
                   ? { backgroundColor: 'rgba(245, 158, 11, 0.18)', color: '#F59E0B' }
                   : adminZone.is_on
                   ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-soft-text)' }
                   : { backgroundColor: 'var(--accent)', color: '#FFFFFF' }
               }
             >
-              {isAdminPending ? 'Pending...' : adminZone.is_on ? 'Turn All OFF' : 'Turn All ON'}
+              {!canControl ? 'View Only' : isAdminPending ? 'Pending...' : adminZone.is_on ? 'Turn All OFF' : 'Turn All ON'}
             </button>
           </div>
         ) : (
-          <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Admin &amp; Offices Zone not loaded</div>
+          <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            Admin &amp; Offices Zone not loaded
+          </div>
         )}
 
-        {/* RIGHT SIDE: Filters (ALL, CRITICAL, FLEXIBLE, SHED) + Add Zone Button */}
         <div className="flex flex-wrap items-center gap-2">
           <div
             className="flex rounded-lg p-1 border text-xs font-semibold"
@@ -212,8 +210,10 @@ export default function ZonesPage() {
           </div>
 
           <button
+            disabled={!canControl}
+            title={!canControl ? 'Admin or Super Admin required' : undefined}
             onClick={onOpenAddZone}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition hover:opacity-90 cursor-pointer shadow-sm"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition hover:opacity-90 cursor-pointer shadow-sm disabled:opacity-45 disabled:cursor-not-allowed"
             style={{ backgroundColor: 'var(--accent)' }}
           >
             <PlusCircle className="w-3.5 h-3.5" />
@@ -222,7 +222,7 @@ export default function ZonesPage() {
         </div>
       </div>
 
-      {/* EXPANDABLE 4 SUB-ZONES PANEL FOR ADMIN & OFFICES */}
+      {/* Expandable 4 Sub-Zones Panel for Admin & Offices */}
       {showAdminSubZones && adminZone?.sub_zones && (
         <div
           className="rounded-xl p-5 border shadow-sm space-y-3 transition-all"
@@ -277,16 +277,19 @@ export default function ZonesPage() {
 
                   <div className="mt-3 pt-2 border-t flex justify-end" style={{ borderColor: 'var(--border-subtle)' }}>
                     <button
-                      disabled={isPending}
+                      disabled={isPending || !canControl}
+                      title={!canControl ? 'Admin or Super Admin required' : undefined}
                       onClick={() => handleSubZoneToggle(sub.id, !sub.is_on)}
-                      className="px-2.5 py-1 rounded text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                      className="px-2.5 py-1 rounded text-[11px] font-semibold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                       style={
-                        sub.is_on
+                        !canControl
+                          ? { backgroundColor: 'var(--bg-card)', color: 'var(--text-muted)', border: '1px solid var(--border-subtle)' }
+                          : sub.is_on
                           ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-soft-text)' }
                           : { backgroundColor: 'var(--accent)', color: '#FFFFFF' }
                       }
                     >
-                      {isPending ? 'Wait...' : sub.is_on ? 'Turn OFF' : 'Turn ON'}
+                      {!canControl ? 'View Only' : isPending ? 'Wait...' : sub.is_on ? 'Turn OFF' : 'Turn ON'}
                     </button>
                   </div>
                 </div>
@@ -338,18 +341,20 @@ export default function ZonesPage() {
         <div className="flex items-center gap-2">
           {isMotionActive ? (
             <button
-              disabled={pirLoading}
+              disabled={pirLoading || !canControl}
+              title={!canControl ? 'Admin or Super Admin required' : undefined}
               onClick={() => handlePirDemoToggle(false)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer hover:opacity-85 text-amber-500 border-amber-500/30 bg-amber-500/10"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer hover:opacity-85 text-amber-500 border-amber-500/30 bg-amber-500/10 disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <AlertTriangle className="w-3.5 h-3.5" />
               <span>Simulate: Room Empty (Auto-OFF)</span>
             </button>
           ) : (
             <button
-              disabled={pirLoading}
+              disabled={pirLoading || !canControl}
+              title={!canControl ? 'Admin or Super Admin required' : undefined}
               onClick={() => handlePirDemoToggle(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition hover:opacity-90 cursor-pointer bg-emerald-600"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition hover:opacity-90 cursor-pointer bg-emerald-600 disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <CheckCircle className="w-3.5 h-3.5" />
               <span>Simulate: Motion Detected (Auto-ON)</span>
@@ -358,8 +363,8 @@ export default function ZonesPage() {
         </div>
       </div>
 
-      {/* The 4 Main Grid Zones (Server & Security, Computer Lab, Hostel, Classroom) */}
-      <ZoneGrid zones={filteredGridZones} onToggleZone={handleToggleZone} />
+      {/* The 4 Main Grid Zones */}
+      <ZoneGrid zones={filteredGridZones} onToggleZone={handleToggleZone} canControl={canControl} />
     </div>
   );
 }
