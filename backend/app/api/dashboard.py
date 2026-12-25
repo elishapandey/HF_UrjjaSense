@@ -19,6 +19,20 @@ from .telemetry import system_state
 
 router = APIRouter()
 
+import time as _time
+from ..services.forecast import get_24h_forecast
+
+_forecast_cache = {"ts": 0.0, "data": None}
+
+
+def _get_live_forecast_cached():
+    now_ts = _time.monotonic()
+    if _forecast_cache["data"] is None or (now_ts - _forecast_cache["ts"]) > 60.0:
+        _forecast_cache["data"] = get_24h_forecast()
+        _forecast_cache["ts"] = now_ts
+    return _forecast_cache["data"]
+
+
 DEVICE_OFFLINE_SECONDS = 10  # Flag device offline/stale if no telemetry in 10 s
 
 
@@ -171,8 +185,24 @@ def get_dashboard(db: Session = Depends(get_db)):
         source = "SIMULATED"
         last_updated = None
 
-    model_name = forecasts[0].model_name if forecasts else "Pending"
-    forecast_source = forecasts[0].source if forecasts else "SIMULATED"
+    ml_res = _get_live_forecast_cached()
+    ml_metrics = ml_res.get("metrics") or {}
+    if not forecasts and ml_res.get("forecast"):
+        model_name = ml_res.get("model_name", "HistGradientBoosting (24h Smooth)")
+        forecast_source = ml_res.get("source", "SIMULATED")
+        forecast_out = [
+            {
+                "forecast_time": pt["forecast_time"],
+                "predicted_kw": pt["predicted_kw"],
+                "model_name": model_name,
+                "source": forecast_source,
+            }
+            for pt in ml_res["forecast"]
+        ]
+    else:
+        model_name = forecasts[0].model_name if forecasts else ml_res.get("model_name", "Pending")
+        forecast_source = forecasts[0].source if forecasts else ml_res.get("source", "SIMULATED")
+        forecast_out = forecasts
 
     return {
         "status_level": system_state["last_status_level"],
@@ -188,13 +218,13 @@ def get_dashboard(db: Session = Depends(get_db)):
         "estimated_cost_npr": estimated_cost_npr,
         "tariff_npr_per_kwh": system_state["tariff_npr_per_kwh"],
         "zones": zones,
-        "forecast": forecasts,
+        "forecast": forecast_out,
         "model_metrics": {
             "model_name": model_name,
             "source": forecast_source,
-            "mae": None,
-            "rmse": None,
-            "mape": None,
+            "mae": ml_metrics.get("mae"),
+            "rmse": ml_metrics.get("rmse"),
+            "mape": ml_metrics.get("mape"),
         },
         "alerts": alerts,
         "audit_logs": audit_logs,
