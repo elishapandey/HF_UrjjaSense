@@ -1,4 +1,5 @@
 import datetime
+from typing import Any, Dict, List, Optional
 from typing import Dict, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -80,20 +81,24 @@ class ToggleZoneResponse(BaseModel):
 
 
 # --- Settings (Mini-Project 4) ---
-class SettingsUpdateRequest(BaseModel):
-    limit_kw: Optional[float] = Field(None, gt=0.0)
-    tariff_npr_per_kwh: Optional[float] = Field(None, ge=0.0)
-    mode: Optional[SystemMode] = None
-    pir_timeout_seconds: Optional[int] = Field(None, ge=1, le=3600)
-
-
 class SettingsResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True, extra="allow")
+
     limit_kw: float
-    shed_threshold_kw: float
-    restore_threshold_kw: float
-    tariff_npr_per_kwh: float
-    mode: str
-    pir_timeout_seconds: int
+    demand_limit_kw: Optional[float] = None
+    tariff_npr: Optional[float] = None
+    tariff_npr_kwh: Optional[float] = None
+    auto_mode: bool
+
+
+class SettingsUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    limit_kw: Optional[float] = None
+    demand_limit_kw: Optional[float] = None
+    tariff_npr: Optional[float] = None
+    tariff_npr_kwh: Optional[float] = None
+    auto_mode: Optional[bool] = None
 
 
 # --- Logs, Alerts, Forecast & Dashboard (Mini-Project 4) ---
@@ -148,20 +153,22 @@ class ForecastResponse(BaseModel):
 
 
 class DashboardResponse(BaseModel):
-    status_level: str
-    mode: str
-    source: str
-    device_online: bool
-    last_updated: Optional[datetime.datetime] = None
-    total_demand_kw: float
+    model_config = ConfigDict(from_attributes=True, extra="allow")
+
+    current_demand_kw: float
     limit_kw: float
-    shed_threshold_kw: float
-    restore_threshold_kw: float
-    cumulative_wh: float
-    estimated_cost_npr: float
-    tariff_npr_per_kwh: float
-    zones: List[ZoneOut]
-    forecast: List[ForecastItemOut]
-    model_metrics: ModelMetricsOut
-    alerts: List[AlertOut]
+    current_limit_kw: Optional[float] = None
+    demand_limit_kw: Optional[float] = None
+    status_level: str
+    auto_mode: bool
+    zones: List[Any]
+    forecast: List[Any]
+    alerts: List[Any]
     audit_logs: List[AuditLogOut]
+    total_energy_kwh: float
+    estimated_cost_npr: float
+    estimated_savings_npr: float
+    tariff_npr: Optional[float] = None
+    tariff_npr_kwh: Optional[float] = None
+    data_source: str
+    last_updated: datetime.datetime

@@ -46,11 +46,15 @@ def get_system_settings(db: Session):
     auto_mode = True
 
     try:
-        limit_setting = db.query(Setting).filter(Setting.key == "demand_limit_kw").first()
+        limit_setting = db.query(Setting).filter(
+            (Setting.key == "demand_limit_kw") | (Setting.key == "limit_kw")
+        ).first()
         if limit_setting and limit_setting.value:
             limit_kw = float(limit_setting.value)
 
-        tariff_setting = db.query(Setting).filter(Setting.key == "tariff_npr_kwh").first()
+        tariff_setting = db.query(Setting).filter(
+            (Setting.key == "tariff_npr_kwh") | (Setting.key == "tariff_npr")
+        ).first()
         if tariff_setting and tariff_setting.value:
             tariff_npr = float(tariff_setting.value)
 
@@ -66,12 +70,11 @@ def get_system_settings(db: Session):
 def generate_synthetic_24h_forecast(base_kw: float = 24.0):
     """Fallback smooth 24-hour campus load curve matching Master Guide patterns."""
     now = datetime.utcnow()
-    # Typical campus hourly load pattern (00:00 to 23:00)
     hourly_factors = [
-        0.35, 0.32, 0.30, 0.31, 0.34, 0.40,  # 00:00 - 05:00 Night baseline (10-14 kW)
-        0.55, 0.70, 0.85, 0.95, 0.98, 0.88,  # 06:00 - 11:00 Morning peak (24-38 kW)
-        0.80, 0.75, 0.82, 0.90, 0.94, 0.99,  # 12:00 - 17:00 Afternoon peak (32-41 kW)
-        1.02, 0.92, 0.80, 0.65, 0.50, 0.40   # 18:00 - 23:00 Evening & drop
+        0.35, 0.32, 0.30, 0.31, 0.34, 0.40,
+        0.55, 0.70, 0.85, 0.95, 0.98, 0.88,
+        0.80, 0.75, 0.82, 0.90, 0.94, 0.99,
+        1.02, 0.92, 0.80, 0.65, 0.50, 0.40
     ]
     forecast_list = []
     for h in range(24):
@@ -91,19 +94,11 @@ def generate_synthetic_24h_forecast(base_kw: float = 24.0):
 # ------------------------------------------------------------------
 @router.get("/dashboard", response_model=DashboardResponse)
 def get_dashboard(db: Session = Depends(get_db)):
-    """
-    Returns the real-time unified system snapshot:
-    Active demand kW, 41kW limit status, zones with confirmed physical states,
-    ML 24h forecasts, alerts, formatted audit logs with resolved zone names,
-    and cumulative energy / NPR cost metrics.
-    """
     limit_kw, tariff_npr, auto_mode = get_system_settings(db)
 
-    # 1. Fetch Zones & calculate active load
     zones = db.query(Zone).order_by(Zone.id).all()
     active_kw_from_zones = sum(z.rated_kw for z in zones if getattr(z, "is_on", False))
 
-    # 2. Fetch Latest Electrical Reading
     latest_reading = (
         db.query(Reading)
         .order_by(Reading.timestamp.desc())
@@ -119,7 +114,7 @@ def get_dashboard(db: Session = Depends(get_db)):
         data_source = "SIMULATED"
         last_updated = datetime.utcnow()
 
-    # 3. Status Level Logic (Hysteresis & Shedding threshold: 85% = 34.85 kW)
+    # Hysteresis: >85% (34.85 kW) shed/overload, <70% (28.70 kW) restore
     shed_threshold = 0.85 * limit_kw
     restore_threshold = 0.70 * limit_kw
 
@@ -130,13 +125,11 @@ def get_dashboard(db: Session = Depends(get_db)):
     else:
         status_level = "NORMAL"
 
-    # 4. Energy & Cost Math
     reading_count = db.query(Reading).count()
     total_energy_kwh = round((current_demand_kw * 12.0) + (reading_count * 0.05), 2)
     estimated_cost_npr = round(total_energy_kwh * tariff_npr, 2)
     estimated_savings_npr = round(estimated_cost_npr * 0.14, 2)
 
-    # 5. Fetch Forecasts (ML Model or smooth fallback)
     db_forecasts = (
         db.query(Forecast)
         .order_by(Forecast.forecast_time.asc())
@@ -161,7 +154,6 @@ def get_dashboard(db: Session = Depends(get_db)):
     else:
         forecast_data = generate_synthetic_24h_forecast(base_kw=current_demand_kw or 28.0)
 
-    # 6. Fetch Recent Alerts
     alerts = (
         db.query(Alert)
         .order_by(Alert.timestamp.desc())
@@ -169,7 +161,6 @@ def get_dashboard(db: Session = Depends(get_db)):
         .all()
     )
 
-    # 7. Formatted Audit Logs (FIX: Resolves blank Zone column bug)
     raw_logs = (
         db.query(AuditLog)
         .order_by(AuditLog.timestamp.desc())
@@ -185,7 +176,6 @@ def get_dashboard(db: Session = Depends(get_db)):
             or zone_name_map.get(getattr(log, "zone_id", None))
             or "Campus Grid"
         )
-
         formatted_audit_logs.append(
             AuditLogOut(
                 id=log.id,
@@ -203,7 +193,9 @@ def get_dashboard(db: Session = Depends(get_db)):
 
     return {
         "current_demand_kw": current_demand_kw,
+        "limit_kw": limit_kw,
         "current_limit_kw": limit_kw,
+        "demand_limit_kw": limit_kw,
         "status_level": status_level,
         "auto_mode": auto_mode,
         "zones": zones,
@@ -213,6 +205,7 @@ def get_dashboard(db: Session = Depends(get_db)):
         "total_energy_kwh": total_energy_kwh,
         "estimated_cost_npr": estimated_cost_npr,
         "estimated_savings_npr": estimated_savings_npr,
+        "tariff_npr": tariff_npr,
         "tariff_npr_kwh": tariff_npr,
         "data_source": data_source,
         "last_updated": last_updated
@@ -220,63 +213,50 @@ def get_dashboard(db: Session = Depends(get_db)):
 
 
 # ------------------------------------------------------------------
-# 2. RUNTIME SETTINGS & LIMIT CONTROLS
+# 2. AUDIT LOGS ENDPOINTS (FIXES 404)
 # ------------------------------------------------------------------
-@router.get("/settings", response_model=SettingsResponse)
-def get_settings(db: Session = Depends(get_db)):
-    """Returns the current demand limit (kW), tariff (NPR/kWh), and auto control mode."""
-    limit_kw, tariff_npr, auto_mode = get_system_settings(db)
-    return {
-        "demand_limit_kw": limit_kw,
-        "tariff_npr_kwh": tariff_npr,
-        "auto_mode": auto_mode
-    }
-
-
-@router.put("/settings/limit", response_model=SettingsResponse)
-@router.put("/settings", response_model=SettingsResponse)
-def update_settings(payload: SettingsUpdateRequest, db: Session = Depends(get_db)):
-    """Updates runtime limits, tariff rate, or toggles AUTO vs MANUAL mode."""
-    def upsert(key: str, val: str):
-        row = db.query(Setting).filter(Setting.key == key).first()
-        if not row:
-            row = Setting(key=key, value=val)
-            db.add(row)
-        else:
-            row.value = val
-
-    if payload.demand_limit_kw is not None:
-        upsert("demand_limit_kw", str(payload.demand_limit_kw))
-    if payload.tariff_npr_kwh is not None:
-        upsert("tariff_npr_kwh", str(payload.tariff_npr_kwh))
-    if payload.auto_mode is not None:
-        upsert("auto_mode", "true" if payload.auto_mode else "false")
-
-    audit = AuditLog(
-        timestamp=datetime.utcnow(),
-        zone_name="System Settings",
-        action="CONFIG_UPDATE",
-        reason=f"Limit: {payload.demand_limit_kw} kW | Tariff: Rs {payload.tariff_npr_kwh}",
-        actor="Admin"
+@router.get("/audit-logs", response_model=List[AuditLogOut])
+def get_audit_logs(
+    limit: int = Query(default=50, ge=1, le=200),
+    db: Session = Depends(get_db)
+):
+    """Returns the list of recent audit logs with populated zone names."""
+    raw_logs = (
+        db.query(AuditLog)
+        .order_by(AuditLog.timestamp.desc())
+        .limit(limit)
+        .all()
     )
-    db.add(audit)
-    db.commit()
+    zone_name_map = {z.id: z.name for z in db.query(Zone).all()}
 
-    limit_kw, tariff_npr, auto_mode = get_system_settings(db)
-    return {
-        "demand_limit_kw": limit_kw,
-        "tariff_npr_kwh": tariff_npr,
-        "auto_mode": auto_mode
-    }
+    output = []
+    for log in raw_logs:
+        resolved_name = (
+            getattr(log, "zone_name", None)
+            or zone_name_map.get(getattr(log, "zone_id", None))
+            or "Campus Grid"
+        )
+        output.append(
+            AuditLogOut(
+                id=log.id,
+                zone_id=getattr(log, "zone_id", None),
+                zone_name=resolved_name,
+                zone=resolved_name,
+                actor=log.actor or "System",
+                action=log.action or "SWITCH",
+                reason=log.reason or "Automatic Rule",
+                previous_state=getattr(log, "previous_state", None),
+                new_state=getattr(log, "new_state", None),
+                timestamp=log.timestamp or datetime.utcnow(),
+            )
+        )
+    return output
 
 
-# ------------------------------------------------------------------
-# 3. AUDIT LOG CSV EXPORT
-# ------------------------------------------------------------------
 @router.get("/audit-logs/export")
 @router.get("/dashboard/audit-logs/export")
 def export_audit_logs_csv(db: Session = Depends(get_db)):
-    """Exports all switching history and automated actions as a downloadable CSV."""
+    """Exports all switching history as a downloadable CSV."""
     logs = db.query(AuditLog).order_by(AuditLog.timestamp.desc()).all()
     zones = {z.id: z.name for z in db.query(Zone).all()}
 
@@ -305,6 +285,65 @@ def export_audit_logs_csv(db: Session = Depends(get_db)):
 
 
 # ------------------------------------------------------------------
+# 3. RUNTIME SETTINGS & LIMIT CONTROLS (FIXES 500)
+# ------------------------------------------------------------------
+@router.get("/settings", response_model=SettingsResponse)
+def get_settings(db: Session = Depends(get_db)):
+    limit_kw, tariff_npr, auto_mode = get_system_settings(db)
+    return {
+        "limit_kw": limit_kw,
+        "demand_limit_kw": limit_kw,
+        "tariff_npr": tariff_npr,
+        "tariff_npr_kwh": tariff_npr,
+        "auto_mode": auto_mode
+    }
+
+
+@router.put("/settings/limit", response_model=SettingsResponse)
+@router.put("/settings", response_model=SettingsResponse)
+def update_settings(payload: SettingsUpdateRequest, db: Session = Depends(get_db)):
+    def upsert(key: str, val: str):
+        row = db.query(Setting).filter(Setting.key == key).first()
+        if not row:
+            row = Setting(key=key, value=val)
+            db.add(row)
+        else:
+            row.value = val
+
+    new_limit = payload.limit_kw if payload.limit_kw is not None else payload.demand_limit_kw
+    if new_limit is not None:
+        upsert("demand_limit_kw", str(new_limit))
+        upsert("limit_kw", str(new_limit))
+
+    new_tariff = payload.tariff_npr if payload.tariff_npr is not None else payload.tariff_npr_kwh
+    if new_tariff is not None:
+        upsert("tariff_npr", str(new_tariff))
+        upsert("tariff_npr_kwh", str(new_tariff))
+
+    if payload.auto_mode is not None:
+        upsert("auto_mode", "true" if payload.auto_mode else "false")
+
+    audit = AuditLog(
+        timestamp=datetime.utcnow(),
+        zone_name="System Settings",
+        action="CONFIG_UPDATE",
+        reason=f"Limit: {new_limit or 41.0} kW | Tariff: Rs {new_tariff or 11.0}",
+        actor="Admin"
+    )
+    db.add(audit)
+    db.commit()
+
+    limit_kw, tariff_npr, auto_mode = get_system_settings(db)
+    return {
+        "limit_kw": limit_kw,
+        "demand_limit_kw": limit_kw,
+        "tariff_npr": tariff_npr,
+        "tariff_npr_kwh": tariff_npr,
+        "auto_mode": auto_mode
+    }
+
+
+# ------------------------------------------------------------------
 # 4. CSV METER DATA IMPORT (source='CSV_IMPORT')
 # ------------------------------------------------------------------
 @router.post("/import-csv")
@@ -312,10 +351,6 @@ async def import_meter_csv(
     file: UploadFile = File(...),
     db: Session = Depends(get_db)
 ):
-    """
-    Imports historical meter readings from a CSV file.
-    Enforces data provenance by tagging every inserted row with source='CSV_IMPORT'.
-    """
     if not file.filename.endswith(".csv"):
         raise HTTPException(status_code=400, detail="Only .csv files are supported.")
 
@@ -358,13 +393,8 @@ async def import_meter_csv(
 # ------------------------------------------------------------------
 @router.post("/alerts/test-anomaly")
 def trigger_test_anomaly(db: Session = Depends(get_db)):
-    """
-    Demo trigger: Injects a 2:15 AM spike (>20 kW) so Priya's UI
-    and Shiba's presentation can demonstrate the NIGHT_ANOMALY alert instantly.
-    """
     fake_night_time = datetime.utcnow().replace(hour=2, minute=15, second=0)
 
-    # 1. Insert anomalous reading
     anomaly_reading = Reading(
         timestamp=fake_night_time,
         voltage=228.4,
@@ -374,7 +404,6 @@ def trigger_test_anomaly(db: Session = Depends(get_db)):
     )
     db.add(anomaly_reading)
 
-    # 2. Trigger high-priority alert
     alert = Alert(
         timestamp=datetime.utcnow(),
         severity="WARNING",
@@ -383,7 +412,6 @@ def trigger_test_anomaly(db: Session = Depends(get_db)):
     )
     db.add(alert)
 
-    # 3. Audit log entry
     audit = AuditLog(
         timestamp=datetime.utcnow(),
         zone_name="Campus Canteen & Labs",
